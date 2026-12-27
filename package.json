@@ -1,8 +1,8 @@
 {
   "name": "canopy",
-  "version": "1.4.214",
+  "version": "1.0.0",
   "description": "Canopy workspace for parallel Git worktrees, Gitea and the Finch coding agent",
-  "homepage": "https://github.com/stablyai/orca",
+  "homepage": "https://github.com/aisdwf/Canopy",
   "author": "stablyai",
   "bin": {
     "canopy": "./out/cli/index.js",
