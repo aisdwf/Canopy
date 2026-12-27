@@ -1,0 +1,84 @@
+import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
+import type { IpcMainInvokeEvent } from 'electron'
+import type { HarnessApi, HarnessInput, HarnessRequest } from '../../shared/harness'
+import { isFullTrustWindowSender } from '../window/app-window-registry'
+import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-group'
+import { readConfig, saveConfig, summary } from './config'
+import { complete } from './completion'
+
+const requests = new Map<string, AbortController>()
+
+async function run(
+  event: IpcMainInvokeEvent,
+  request: HarnessRequest | Parameters<HarnessApi['shell']>[0]
+) {
+  const sender = event.sender
+  const id = `${sender.id}:${request.requestId}`
+  if (requests.has(id)) {
+    throw new Error('Request already running')
+  }
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  requests.set(id, controller)
+  sender.once('destroyed', abort)
+  sender.once('render-process-gone', abort)
+  try {
+    const config = await readConfig()
+    const model = config.models.find((item) => item.id === request.modelId)
+    if (!model || config.revision !== request.revision) {
+      throw new Error(`${AGENT_NAME} settings changed. Reopen the chat.`)
+    }
+    const signal = controller.signal
+    signal.throwIfAborted()
+    if ('command' in request) {
+      if (!model.tools.includes('shell')) {
+        throw new Error('Shell is disabled')
+      }
+      const { execFileCapture } =
+        await import('../git/command-runner/process-capture/exec-file-capture')
+      const { getWindowsPowerShellPath } =
+        await import('../providers/shell-launch/windows/pwsh-install-candidates')
+      const windows = process.platform === 'win32'
+      const result = await execFileCapture(
+        windows ? getWindowsPowerShellPath(process.env) : '/bin/sh',
+        windows
+          ? ['-NoProfile', '-NonInteractive', '-Command', request.command]
+          : ['-c', request.command],
+        {
+          cwd: request.workspace,
+          signal,
+          timeout: 60000,
+          windowsHide: true,
+          maxBuffer: 1024 * 1024,
+          encoding: 'utf8'
+        }
+      )
+      return ['Exit 0', result.stdout, result.stderr].filter(Boolean).join('\n')
+    }
+    return await complete(request, model, signal, (part) => {
+      if (!signal.aborted) {
+        sender.send('harness:text', request.requestId, part)
+      }
+    })
+  } finally {
+    sender.off('destroyed', abort)
+    sender.off('render-process-gone', abort)
+    requests.delete(id)
+  }
+}
+
+export function registerHarnessHandlers(ipc: IpcHandleRegistrar): void {
+  function handle(channel: string, listener: IpcHandleListener): void {
+    ipc.handle(channel, (event, ...args) => {
+      if (!isFullTrustWindowSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
+        throw new Error('Untrusted sender')
+      }
+      return listener(event, ...args)
+    })
+  }
+  handle('harness:load', async () => summary(await readConfig()))
+  handle('harness:save', (_event, input: HarnessInput) => saveConfig(input))
+  handle('harness:complete', run)
+  handle('harness:shell', run)
+  handle('harness:cancel', (event, id: string) => requests.get(`${event.sender.id}:${id}`)?.abort())
+}

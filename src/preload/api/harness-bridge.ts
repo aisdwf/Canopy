@@ -1,0 +1,12 @@
+import { ipcRenderer } from 'electron'
+import type { HarnessApi } from '../../shared/harness'
+import { subscribeToIpc } from './subscribe-to-ipc'
+
+export const harnessApi: HarnessApi = {
+  load: () => ipcRenderer.invoke('harness:load'),
+  save: (input) => ipcRenderer.invoke('harness:save', input),
+  complete: (request) => ipcRenderer.invoke('harness:complete', request),
+  shell: (request) => ipcRenderer.invoke('harness:shell', request),
+  cancel: (id) => ipcRenderer.invoke('harness:cancel', id),
+  onText: (listener) => subscribeToIpc('harness:text', (_, id, text) => listener(id, text))
+}

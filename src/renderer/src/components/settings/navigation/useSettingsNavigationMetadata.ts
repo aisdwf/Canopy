@@ -1,0 +1,215 @@
+import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
+import { useMemo, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
+import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { useAppStore } from '@/store/index'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
+import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
+import {
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards
+} from '@/store/appearance/worktree-card-style'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
+import { useStructuredAgentSessionHostQueuesMessages } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
+import { useMcpServersAvailable } from './use-mcp-servers-available'
+import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
+import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
+
+export { buildSettingsNavigationMetadata }
+
+const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
+
+/** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.
+ *  `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide. */
+export function useSettingsNavigationMetadata(
+  pickedHost?: RuntimeClientTarget,
+  enabled = true,
+  sidebarAppearanceRow?: boolean
+): SettingsNavSection[] {
+  const t = useTranslate()
+  // The locale subscription must also invalidate the memo or labels retain the previous language.
+  const languageRevision = useUiLanguageRevision()
+  const projectGroups = useSupportedGroupHookSettings()
+  const repos = useUserManagedRepos()
+  const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled)
+  const projectHostSetupProjection = useProjectHostSetupProjection()
+  const settings = useAppStoreKey('settings')
+  const managedBrowserCreationEnabled = useAppStoreWithHostStatuses(
+    (state, statuses) =>
+      getClientCreationActionPolicy(state, state.activeWorktreeId, statuses)['managed-browser']
+        .state === 'enabled'
+  )
+  const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
+  const showPluginIconTheme = usePluginIconThemeStore((state) => state.entries.length > 0)
+  const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
+  const sidebarAppearanceInSettings =
+    sidebarAppearanceRow ?? settings?.leftSidebarAppearanceMode === 'tinted'
+  const groupingSettings = getProjectGroupingSettings(settings)
+  const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
+  const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
+  const isMac = isMacUserAgent()
+  const isWindows = isWindowsUserAgent()
+  const isWebClient = isWebClientLocation()
+  const defaultWorktreeHostAvailable = useAppStoreFields(
+    ['runtimeEnvironments', 'sshTargetLabels', 'settings'],
+    (state) =>
+      hasDefaultWorktreeHostChoice({
+        runtimeEnvironments: state.runtimeEnvironments,
+        sshTargetLabels: state.sshTargetLabels,
+        defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
+      })
+  )
+  // Why: navigation is shared with the palette, which has no host picker.
+  const runtimeTarget = defaultScopeHost(settings)
+  const browserHost = useAppStoreKey('browserSessionHostIdOverride')
+  // A removed host falls back to the default even before Browser settings mounts.
+  const checkOverride =
+    enabled &&
+    runtimeTarget.kind === 'local' &&
+    browserHost !== null &&
+    browserHost !== LOCAL_EXECUTION_HOST_ID
+  const override = checkOverride ? parseExecutionHostId(browserHost) : null
+  const listedByStatus = useRuntimeHostStatusSelector(
+    override?.kind === 'runtime' ? override.environmentId : null,
+    (entry) => !!entry && !entry.snapshot?.sharedHost
+  )
+  const browserCatalog = useAppStoreFieldsWhen(
+    checkOverride && !listedByStatus,
+    ['repos', 'runtimeEnvironments', 'sshTargetLabels'],
+    (fields) => fields,
+    null
+  )
+  const relay = useSyncExternalStore(subscribeRelayedWslHosts, () =>
+    browserCatalog ? relayedWslHostOf(browserHost) : null
+  )
+  const showLocalBrowserSettings = useMemo(() => {
+    if (browserCatalog) {
+      return recomputeOn(
+        [relay],
+        () =>
+          !buildExecutionHostRegistry({ ...browserCatalog, settings: null }).some(
+            (host) => host.id === browserHost
+          )
+      )
+    }
+    return browserHost ? browserHost === LOCAL_EXECUTION_HOST_ID : runtimeTarget.kind === 'local'
+  }, [browserCatalog, browserHost, relay, runtimeTarget.kind])
+  const showLocalNotifications = isLocalNotificationsPaneVisible({
+    isWebClient,
+    pickedHost,
+    defaultHost: runtimeTarget
+  })
+  const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
+  const mcpServersAvailable = useMcpServersAvailable(
+    isWebClient ? { kind: 'local' } : runtimeTarget,
+    isWebClient ? undefined : pickedHost
+  )
+  const { isLocalWindowsHost, isWindowsTerminalHost } = useSettingsNavigationWindowsHost({
+    isWindows,
+    isWebClient,
+    runtimeTarget,
+    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
+      settings?.activeRuntimeEnvironmentId
+    )
+  })
+
+  return useMemo(
+    () =>
+      enabled
+        ? buildSettingsNavigationMetadata(
+            {
+              isMac,
+              isWindows,
+              isLocalWindowsHost,
+              isWindowsTerminalHost,
+              isWebClient,
+              botsEnabled,
+              hostQueuesMessages,
+              managedBrowserCreationEnabled,
+              showWorkspaceCardLayout,
+              showPluginIconTheme,
+              worktreeCardStyleInSettings,
+              sidebarAppearanceInSettings,
+              workspaceBoardAvailable,
+              isDev: import.meta.env.DEV,
+              mcpServersAvailable,
+              defaultWorktreeHostAvailable,
+              showLocalNotifications,
+              showLocalBrowserSettings,
+              showSettingsFile,
+              repos,
+              bots,
+              projectGroups,
+              projectGrouping: {
+                projects: projectHostSetupProjection.projects,
+                projectHostSetups: projectHostSetupProjection.setups,
+                groupingSettings
+              }
+            },
+            t
+          )
+        : NO_SETTINGS_NAV_SECTIONS,
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() inside buildSettingsNavigationMetadata reads the UI language and catalogs implicitly.
+    [
+      isMac,
+      isWindows,
+      isLocalWindowsHost,
+      isWindowsTerminalHost,
+      isWebClient,
+      botsEnabled,
+      hostQueuesMessages,
+      managedBrowserCreationEnabled,
+      showWorkspaceCardLayout,
+      showPluginIconTheme,
+      worktreeCardStyleInSettings,
+      sidebarAppearanceInSettings,
+      workspaceBoardAvailable,
+      mcpServersAvailable,
+      defaultWorktreeHostAvailable,
+      showLocalNotifications,
+      showLocalBrowserSettings,
+      showSettingsFile,
+      repos,
+      bots,
+      projectGroups,
+      projectHostSetupProjection,
+      groupingSettings,
+      languageRevision,
+      t,
+      enabled
+    ]
+  )
+}

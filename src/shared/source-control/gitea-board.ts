@@ -1,0 +1,43 @@
+import type { IssueAction, WorkflowIssue } from './gitea-workflow'
+
+export type GiteaIssue = {
+  id: string
+  repo: string
+  number: number
+  title: string
+  body: string
+  url: string
+  state: 'open' | 'closed'
+  author: string
+  assignees: string[]
+  labels: string[]
+  comments: number
+  created: number
+  updated: number
+  due: number | null
+}
+
+export type GiteaEvent = {
+  type: string
+  actor: string
+  at: number
+  text: string
+}
+
+export type GiteaTimeline = { events: GiteaEvent[]; commentsOnly: boolean }
+export type GiteaSnapshot = {
+  scope: string
+  login: string
+  issues: GiteaIssue[]
+  partial: boolean
+}
+export type GiteaConnection = { url: string; configured: boolean; saved: boolean }
+export type GiteaBoardApi = {
+  issue(action: IssueAction): Promise<WorkflowIssue>
+  status(): Promise<GiteaConnection>
+  connect(url: string, token: string): Promise<void>
+  disconnect(): Promise<void>
+  load(): Promise<GiteaSnapshot>
+  repos(scope: string): Promise<string[]>
+  timeline(scope: string, id: string): Promise<GiteaTimeline>
+}
