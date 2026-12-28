@@ -22,8 +22,8 @@ export function projectUrl(input: string) {
   return url.href.replace(/\/+$/, '')
 }
 
-async function remote(project: Connection, args: string[], target: string) {
-  const run = await svnCommand()
+async function remote(project: Connection, args: string[], target: string, customPath?: string) {
+  const run = await svnCommand(undefined, undefined, { customPath })
   const auth = project.username ? ['--username', project.username] : []
   if (project.password) {
     auth.push('--password-from-stdin')
@@ -35,8 +35,8 @@ async function remote(project: Connection, args: string[], target: string) {
   return text
 }
 
-export async function verifyProject(project: Connection): Promise<Watch> {
-  const xml = await remote(project, ['info', '--xml'], `${project.url}@`)
+export async function verifyProject(project: Connection, customPath?: string): Promise<Watch> {
+  const xml = await remote(project, ['info', '--xml'], `${project.url}@`, customPath)
   const reader = parser(true)
   let relative = ''
   let inRelative = false
@@ -62,7 +62,7 @@ export async function verifyProject(project: Connection): Promise<Watch> {
     ...project,
     prefix: decodeURIComponent(relative.trim().slice(1)).replace(/\/$/, '')
   }
-  await history(watch, undefined, 1)
+  await history(watch, undefined, 1, customPath)
   return watch
 }
 
@@ -121,7 +121,7 @@ export function parseLog(xml: string, prefix: string): SvnRevision[] {
   return revisions
 }
 
-export async function history(project: Watch, before?: number, limit = 50) {
+export async function history(project: Watch, before?: number, limit = 50, customPath?: string) {
   if (before === 1) {
     return []
   }
@@ -137,12 +137,18 @@ export async function history(project: Watch, before?: number, limit = 50) {
       '-r',
       `${before ? before - 1 : 'HEAD'}:1`
     ],
-    `${project.url}@`
+    `${project.url}@`,
+    customPath
   )
   return parseLog(xml, project.prefix)
 }
 
-export async function fileDiff(project: Watch, revision: number, change: SvnChange) {
+export async function fileDiff(
+  project: Watch,
+  revision: number,
+  change: SvnChange,
+  customPath?: string
+) {
   const { path, action } = change
   const parts = path.split('/')
   if (
@@ -157,6 +163,7 @@ export async function fileDiff(project: Watch, revision: number, change: SvnChan
   return remote(
     project,
     ['diff', '--internal-diff', '--depth', 'empty', '-c', String(revision)],
-    `${url}@${peg}`
+    `${url}@${peg}`,
+    customPath
   )
 }

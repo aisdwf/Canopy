@@ -293,9 +293,8 @@ export type RuntimeStore = {
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
-    sourceControlAi?: GlobalSettings['sourceControlAi']
-    commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice
+  } & NativeChatPromptSuggestionSettingsSlice &
+    Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'svnPath'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }

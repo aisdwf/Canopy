@@ -90,6 +90,7 @@ const {
   bundledRipgrepMacSignIgnore,
   finalizePackagedRipgrep
 } = require('./bundled-ripgrep-resources.cjs')
+const { bundledSvnExtraResources, finalizePackagedSvn } = require('./bundled-svn-resources.cjs')
 const {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
   bunAotSqliteLibraryPath,
@@ -283,6 +284,7 @@ const commonExtraResources = [
   orcadTemplateExtraResource,
   orcadTemplateNodeModulesExtraResource,
   ...bundledRipgrepExtraResources,
+  ...bundledSvnExtraResources(),
   bundledPluginResources,
   pluginAuthorTypingsResources,
   skillFreshnessResources,
@@ -824,6 +826,10 @@ module.exports = {
     assertPackagedWebClient(resourcesDir)
     assertPackagedServeSelectionEntry(resourcesDir)
     finalizePackagedRipgrep(resourcesDir)
+    finalizePackagedSvn(resourcesDir, {
+      platform: context.electronPlatformName,
+      arch: context.arch
+    })
     const agentBrowserDrivers = readdirSync(resourcesDir).filter((filename) =>
       filename.startsWith('agent-browser-')
     )

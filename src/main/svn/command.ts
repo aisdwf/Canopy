@@ -1,27 +1,83 @@
+import { access, constants as fsConstants, stat } from 'node:fs/promises'
+import path from 'node:path'
+import type { ResolvedSvn } from '../../shared/svn/bundled-svn'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 import { execFileCapture } from '../git/command-runner/process-capture/exec-file-capture'
+import { resolveBundledSvnCaBundle, resolveBundledSvnPath } from './bundled-svn-path'
 
 function decode(value: unknown): string {
   return Buffer.isBuffer(value) ? decodeWindowsShellOutput(value) : String(value ?? '')
 }
 
-export function resolveSvn() {
-  return resolveCommandOnLocalPath(process.platform === 'win32' ? 'svn.exe' : 'svn')
+export type ResolveSvnOptions = {
+  customPath?: string
+  platform?: NodeJS.Platform
+  findOnPath?: (binary: string) => Promise<string | null>
+  findBundled?: () => string | null
 }
 
-export async function svnCommand(directory?: string, signal?: AbortSignal) {
-  const executable = await resolveSvn()
-  if (!executable) {
-    throw new Error('找不到 svn。请在工作区主机安装 Subversion 命令行工具并加入 PATH。')
+async function isRunnableFile(candidate: string, platform: NodeJS.Platform): Promise<boolean> {
+  const pathApi = platform === 'win32' ? path.win32 : path.posix
+  if (!pathApi.isAbsolute(candidate)) {
+    return false
   }
+  try {
+    const info = await stat(candidate)
+    if (!info.isFile()) {
+      return false
+    }
+    if (platform !== 'win32') {
+      await access(candidate, fsConstants.X_OK)
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function resolveSvn(options: ResolveSvnOptions = {}): Promise<ResolvedSvn | null> {
+  const platform = options.platform ?? process.platform
+  const custom = options.customPath?.trim()
+  if (custom && (await isRunnableFile(custom, platform))) {
+    return { executable: custom, source: 'custom' }
+  }
+  const binary = platform === 'win32' ? 'svn.exe' : 'svn'
+  const onPath = await (options.findOnPath ?? resolveCommandOnLocalPath)(binary)
+  if (onPath) {
+    return { executable: onPath, source: 'path' }
+  }
+  const bundled = (options.findBundled ?? (() => resolveBundledSvnPath(platform, process.arch)))()
+  if (bundled) {
+    return { executable: bundled, source: 'bundled' }
+  }
+  return null
+}
+
+export async function svnCommand(
+  directory?: string,
+  signal?: AbortSignal,
+  options?: { customPath?: string }
+) {
+  const resolved = await resolveSvn({ customPath: options?.customPath })
+  if (!resolved) {
+    throw new Error(
+      '找不到 svn。请在设置中指定 svn 路径，或安装 Subversion 命令行工具并加入 PATH。'
+    )
+  }
+  const caBundle =
+    resolved.source === 'bundled' && !process.env.SSL_CERT_FILE
+      ? resolveBundledSvnCaBundle(resolved.executable)
+      : null
+  const env = caBundle ? { ...process.env, SSL_CERT_FILE: caBundle } : undefined
   return async (args: string[], stdin?: string) => {
     try {
       const { stdout, stderr } = await execFileCapture(
-        executable,
+        resolved.executable,
         ['--non-interactive', '--no-auth-cache', ...args],
         {
           cwd: directory,
+          ...(env ? { env } : {}),
           windowsHide: true,
           timeout: 60000,
           maxBuffer: 8 * 1024 * 1024,

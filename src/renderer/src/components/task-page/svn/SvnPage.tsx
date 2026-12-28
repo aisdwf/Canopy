@@ -121,7 +121,7 @@ export default function SvnPage() {
               <p role="alert" className="text-sm">
                 {t(
                   'svn.install',
-                  'Install the Subversion command line tools (1.10 or later), add svn to PATH and refresh.'
+                  'Set a custom svn path in Tool settings, install Subversion command line tools (1.10 or later) and add svn to PATH, or use a build with bundled svn, then refresh.'
                 )}
               </p>
             </RailPageNotice>

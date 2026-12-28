@@ -93,7 +93,11 @@ async function checkPath(directory: string, path: string) {
   }
 }
 
-export async function detectSvn(directory: string, signal?: AbortSignal): Promise<boolean> {
+export async function detectSvn(
+  directory: string,
+  signal?: AbortSignal,
+  customPath?: string
+): Promise<boolean> {
   // Modern SVN keeps one database at the root, even when opening a versioned subdirectory.
   for (let path = directory; ; path = dirname(path)) {
     signal?.throwIfAborted()
@@ -102,7 +106,7 @@ export async function detectSvn(directory: string, signal?: AbortSignal): Promis
       if (path === directory) {
         return true
       }
-      const svn = await svnCommand(directory, signal)
+      const svn = await svnCommand(directory, signal, { customPath })
       const { text } = await svn(['info', '--show-item', 'wc-root', '--', '.'])
       return Boolean(text.trim())
     }
@@ -117,9 +121,10 @@ const writes = new Set<string>()
 export async function runSvn(
   directory: string,
   operation: SvnOperation,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  customPath?: string
 ): Promise<SvnResult> {
-  const svn = await svnCommand(directory, signal)
+  const svn = await svnCommand(directory, signal, { customPath })
   async function status() {
     const { text, warnings } = await svn(['status', '--xml', '--ignore-externals', '--', '.'])
     if (warnings) {

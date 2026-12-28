@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import type { SvnProject } from '../../shared/source-control/svn-board'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
+import type { Store } from '../persistence/loading-store/store'
 import { resolveSvn } from '../svn/command'
 import { fileDiff, history, projectUrl, verifyProject, type Watch } from '../svn/history'
 import type { IpcHandleRegistrar } from './lazy-ipc-group'
@@ -76,8 +77,9 @@ async function persist(path: string, projects: Watch[]) {
   await stageCredentialFile(path, data, { createDirectory: true, durable: true })
 }
 
-export function registerSvnBoard(ipc: IpcHandleRegistrar) {
+export function registerSvnBoard(ipc: IpcHandleRegistrar, store: Store) {
   const path = join(app.getPath('userData'), 'svn-board', 'projects.enc')
+  const customSvnPath = () => store.getSettings().svnPath
   async function read<T>(event: IpcMainInvokeEvent, run: (projects: Watch[]) => T) {
     const { isFullTrustWindowSender } = await import('../window/app-window-registry')
     if (!isFullTrustWindowSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
@@ -85,10 +87,14 @@ export function registerSvnBoard(ipc: IpcHandleRegistrar) {
     }
     return inCredentialFileOrder(path, async () => run(await load(path)))
   }
-  ipc.handle('svnBoard:list', async (event) => ({
-    projects: await read(event, (projects) => projects.map(publicProject)),
-    installed: !!(await resolveSvn())
-  }))
+  ipc.handle('svnBoard:list', async (event) => {
+    const resolved = await resolveSvn({ customPath: customSvnPath() })
+    return {
+      projects: await read(event, (projects) => projects.map(publicProject)),
+      installed: Boolean(resolved),
+      ...(resolved ? { source: resolved.source } : {})
+    }
+  })
   ipc.handle('svnBoard:save', (event, raw: unknown) =>
     read(event, async (projects) => {
       const data = input.parse(raw)
@@ -108,13 +114,16 @@ export function registerSvnBoard(ipc: IpcHandleRegistrar) {
       if (password && !data.username) {
         throw new Error('请输入 SVN 用户名。')
       }
-      const project = await verifyProject({
-        id: previous?.id ?? randomUUID(),
-        name: data.name,
-        url,
-        username: data.username,
-        password
-      })
+      const project = await verifyProject(
+        {
+          id: previous?.id ?? randomUUID(),
+          name: data.name,
+          url,
+          username: data.username,
+          password
+        },
+        customSvnPath()
+      )
       if (previous) {
         projects[projects.indexOf(previous)] = project
       } else {
@@ -135,10 +144,10 @@ export function registerSvnBoard(ipc: IpcHandleRegistrar) {
   )
   ipc.handle('svnBoard:log', async (event, id: unknown, before: unknown) => {
     const project = await read(event, (projects) => lookup(projects, id))
-    return history(project, revision.optional().parse(before))
+    return history(project, revision.optional().parse(before), undefined, customSvnPath())
   })
   ipc.handle('svnBoard:diff', async (event, id: unknown, rev: unknown, file: unknown) => {
     const project = await read(event, (projects) => lookup(projects, id))
-    return fileDiff(project, revision.parse(rev), change.parse(file))
+    return fileDiff(project, revision.parse(rev), change.parse(file), customSvnPath())
   })
 }

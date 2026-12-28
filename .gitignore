@@ -167,3 +167,6 @@ ci-shards/
 /.build/windows-native-benchmark/
 
 .local/static-analysis-research/
+
+# Staged during Windows packaging (never committed)
+/resources/svn/

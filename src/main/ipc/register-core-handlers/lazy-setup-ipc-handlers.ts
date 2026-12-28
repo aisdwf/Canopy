@@ -87,7 +87,7 @@ export function registerLazySetupIpcHandlers(
     ['svnBoard:list', 'svnBoard:save', 'svnBoard:remove', 'svnBoard:log', 'svnBoard:diff'],
     async (ipc) => {
       const { registerSvnBoard } = await import('../svn-board')
-      registerSvnBoard(ipc)
+      registerSvnBoard(ipc, store)
     }
   )
   registerLazyIpcHandleGroup(

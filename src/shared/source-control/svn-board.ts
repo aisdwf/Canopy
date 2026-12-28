@@ -1,3 +1,5 @@
+import type { SvnExecutableSource } from '../svn/bundled-svn'
+
 export type SvnProject = {
   id: string
   name: string
@@ -20,7 +22,7 @@ export type SvnRevision = {
 }
 
 export type SvnBoardApi = {
-  list(): Promise<{ projects: SvnProject[]; installed: boolean }>
+  list(): Promise<{ projects: SvnProject[]; installed: boolean; source?: SvnExecutableSource }>
   save(
     project: Omit<SvnProject, 'id'> & { id?: string; password: string; reuse?: string }
   ): Promise<SvnProject>

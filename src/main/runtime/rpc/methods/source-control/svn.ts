@@ -18,13 +18,14 @@ export const SVN_METHODS = [
       if (expectedPath !== undefined && expectedPath !== directory) {
         throw new Error('工作区路径已变化，请重新打开工作副本。')
       }
+      const customPath = runtime.requireStore().getSettings().svnPath
       if (operation.action === 'detect') {
-        return detectSvn(directory, signal)
+        return detectSvn(directory, signal, customPath)
       }
       if (operation.action !== 'status' && operation.action !== 'diff' && !confirmed) {
         throw new Error('请确认 SVN 写操作。')
       }
-      return runSvn(directory, operation, signal)
+      return runSvn(directory, operation, signal, customPath)
     }
   })
 ]

@@ -70,9 +70,29 @@ jobs:
         run: pnpm run build:native
       - name: Prepare Electron runtime
         run: pnpm run ensure:electron-runtime
+      - name: Stage bundled SVN CLI (Windows)
+        if: runner.os == 'Windows'
+        env:
+          CANOPY_SVN_ZIP_URL: ${{ vars.CANOPY_SVN_ZIP_URL }}
+          CANOPY_SVN_ZIP_SHA256: ${{ vars.CANOPY_SVN_ZIP_SHA256 }}
+        run: |
+          if [[ -n "$CANOPY_SVN_ZIP_URL" ]]; then
+            node config/scripts/desktop-distribution/windows/stage-bundled-svn.mjs \
+              --from-zip "$CANOPY_SVN_ZIP_URL" --sha256 "$CANOPY_SVN_ZIP_SHA256"
+          else
+            choco install svn --yes --no-progress
+            svn_exe=$(command -v svn.exe || true)
+            if [[ -z "$svn_exe" && -f '/c/Program Files/SlikSvn/bin/svn.exe' ]]; then
+              svn_exe='/c/Program Files/SlikSvn/bin/svn.exe'
+            fi
+            test -n "$svn_exe"
+            node config/scripts/desktop-distribution/windows/stage-bundled-svn.mjs \
+              --from-dir "$(dirname "$svn_exe")"
+          fi
       - name: Package and stage installer
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_REQUIRE_BUNDLED_SVN: ${{ runner.os == 'Windows' && '1' || '0' }}
         run: |
           case "$RUNNER_OS" in
             Windows) target=(--win nsis --x64); extension=exe ;;

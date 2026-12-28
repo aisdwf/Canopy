@@ -3,7 +3,10 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
+import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { harnessTools, workflowTools, type SessionTool } from '../../../../../shared/harness'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -11,6 +14,9 @@ import { useHarnessConfig } from './use-harness-config'
 
 export function ToolSettings(): React.JSX.Element {
   const t = useTranslate()
+  const savedSvnPath = useAppStoreKey('settings', (settings) => settings?.svnPath ?? '')
+  const [svnPathDraft, setSvnPathDraft] = useState<string>()
+  const svnPath = svnPathDraft ?? savedSvnPath
   const { saved, setSaved, error, setError } = useHarnessConfig()
   const [draft, setDraft] = useState<SessionTool[]>()
   const [saving, setSaving] = useState(false)
@@ -66,7 +72,65 @@ export function ToolSettings(): React.JSX.Element {
               'SVN requires a local working copy and read access. Changes also require write access.'
             )}
           >
-            <div className="py-4">{toggle('svn')}</div>
+            <div className="space-y-3 py-4">
+              {toggle('svn')}
+              <div className="space-y-1.5">
+                <label htmlFor="svn-executable-path" className="text-xs font-medium">
+                  {t('svn.executablePath', 'SVN executable path (optional)')}
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    id="svn-executable-path"
+                    variant="code"
+                    className="min-w-0 flex-1 basis-64"
+                    placeholder={t(
+                      'svn.executablePathPlaceholder',
+                      'Leave blank to check PATH, then bundled svn'
+                    )}
+                    value={svnPath}
+                    onChange={(event) => setSvnPathDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && svnPathDraft !== undefined) {
+                        const next = svnPathDraft.trim()
+                        appStoreActions.updateSettings({ svnPath: next })
+                        setSvnPathDraft(undefined)
+                        toast.success(t('svn.executablePathSaved', 'SVN path saved'))
+                      }
+                    }}
+                  />
+                  {svnPathDraft !== undefined && svnPathDraft !== savedSvnPath && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        appStoreActions.updateSettings({ svnPath: svnPathDraft.trim() })
+                        setSvnPathDraft(undefined)
+                        toast.success(t('svn.executablePathSaved', 'SVN path saved'))
+                      }}
+                    >
+                      {t('myHarness.save', 'Save')}
+                    </Button>
+                  )}
+                  {savedSvnPath && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        appStoreActions.updateSettings({ svnPath: '' })
+                        setSvnPathDraft(undefined)
+                      }}
+                    >
+                      {t('svn.executablePathClear', 'Reset')}
+                    </Button>
+                  )}
+                </div>
+                <p className="text-settings-detail text-muted-foreground">
+                  {t(
+                    'svn.executablePathHint',
+                    'Lookup order: custom path, system PATH, then bundled svn (when included).'
+                  )}
+                </p>
+              </div>
+            </div>
           </SettingsGroup>
           <SettingsGroup
             title={t('myHarness.workflowTools', 'Workflow tools')}
