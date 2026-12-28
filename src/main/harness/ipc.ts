@@ -12,6 +12,8 @@ import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-grou
 import { readConfig, saveConfig, summary, withToolSettings } from './config'
 import { listModels } from './model-catalog'
 import { complete } from './completion'
+import { worktreeTempEnv } from '../workspaces/worktree-temp'
+import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 import {
   deleteHarnessSession,
   listHarnessSessions,
@@ -52,6 +54,7 @@ async function run(
       const { getWindowsPowerShellPath } =
         await import('../providers/shell-launch/windows/pwsh-install-candidates')
       const windows = process.platform === 'win32'
+      const temp = await worktreeTempEnv(request.workspace)
       const result = await execFileCapture(
         windows ? getWindowsPowerShellPath(process.env) : '/bin/sh',
         windows
@@ -59,6 +62,7 @@ async function run(
           : ['-c', request.command],
         {
           cwd: request.workspace,
+          env: temp && overlayEnvironmentVariables(process.env, temp, process.platform),
           signal,
           timeout: 60000,
           windowsHide: true,

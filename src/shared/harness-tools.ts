@@ -100,6 +100,8 @@ export const toolSchemas = {
   shell: lazyZodSchema(() =>
     z
       .strictObject({ command: z.string().min(1) })
-      .describe('Run a non-interactive command in the workspace under the current approval policy.')
+      .describe(
+        'Run a non-interactive command in the workspace under the current approval policy. When set, CANOPY_TEMP_DIR is the worktree’s temporary output directory.'
+      )
   )
 } satisfies Record<SessionTool, z.ZodType>
