@@ -44,6 +44,9 @@ export type HarnessWorkflow = {
 export type HarnessModel = {
   id: string
   model: string
+  displayName?: string
+  temperature?: number
+  maxTokens?: number
   profile?: (typeof harnessProfiles)[number]
   thinking?: ThinkingMode
   thinkingFormat?: (typeof thinkingFormats)[number]
@@ -53,8 +56,32 @@ export type HarnessModel = {
 }
 
 export type HarnessConfig = { revision: string; models: HarnessModel[] }
+export type HarnessGateway = { baseUrl: string; apiKey?: string; keySourceId?: string }
+export type HarnessCatalog =
+  | { models: string[] }
+  | {
+      error: 'invalidUrl' | 'credentials' | 'network' | 'format' | 'timeout' | 'http'
+      status?: number
+    }
+
+export function harnessBaseUrl(input: string): string | undefined {
+  const url = URL.parse(input)
+  if (
+    !url ||
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.href.includes('?') ||
+    url.href.includes('#')
+  ) {
+    return undefined
+  }
+  const path = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')
+  return url.origin + path
+}
+
 export type HarnessInput = Omit<HarnessConfig, 'models'> & {
-  models: (HarnessModel & { apiKey?: string })[]
+  models: (HarnessModel & HarnessGateway)[]
 }
 
 export type HarnessCall = {
@@ -85,6 +112,7 @@ export type HarnessRequest = {
 
 export type HarnessApi = {
   load: () => Promise<HarnessConfig>
+  listModels: (gateway: HarnessGateway & { revision: string }) => Promise<HarnessCatalog>
   save: (input: HarnessInput) => Promise<HarnessConfig>
   complete: (request: HarnessRequest) => Promise<HarnessReply>
   shell: (

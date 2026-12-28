@@ -1,5 +1,6 @@
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
+import { HarnessSettings } from '../models/HarnessSettings'
 import { InputPane } from '../input/InputPane'
 import { NotificationsPane } from '../notifications/NotificationsPane'
 import { ServerNotificationsPane } from '../notifications/ServerNotificationsPane'
@@ -42,6 +43,25 @@ export function renderAppearanceSettingsSection(
       ) : null}
     </SettingsSection>
   )
+}
+
+export function renderModelsSettingsSection(
+  { model, navigation, view }: SettingsRenderContext,
+  t: Translate
+): React.JSX.Element | null {
+  return model.showDesktopOnlySettings ? (
+    <SettingsSection
+      id="models"
+      title={t('myHarness.models', 'Finch models')}
+      description={t(
+        'myHarness.protocol',
+        'OpenAI-compatible Chat Completions. The first model is used for new chats.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('models')}
+    >
+      {view.isSectionMounted('models') ? <HarnessSettings /> : null}
+    </SettingsSection>
+  ) : null
 }
 
 export type ChatSettingsRenderContext = {

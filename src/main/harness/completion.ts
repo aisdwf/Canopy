@@ -183,6 +183,8 @@ export async function complete(
     body: JSON.stringify({
       model: model.model,
       stream: true,
+      temperature: model.temperature,
+      max_tokens: model.maxTokens,
       ...thinkingParameters(request, model),
       messages: [{ role: 'system', content }, ...harnessTurnMessages(request, model)],
       ...(tools.length ? { tools: tools.map(definition) } : {})

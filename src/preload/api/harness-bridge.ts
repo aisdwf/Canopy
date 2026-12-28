@@ -4,6 +4,7 @@ import { subscribeToIpc } from './subscribe-to-ipc'
 
 export const harnessApi: HarnessApi = {
   load: () => ipcRenderer.invoke('harness:load'),
+  listModels: (input) => ipcRenderer.invoke('harness:listModels', input),
   save: (input) => ipcRenderer.invoke('harness:save', input),
   complete: (request) => ipcRenderer.invoke('harness:complete', request),
   shell: (request) => ipcRenderer.invoke('harness:shell', request),

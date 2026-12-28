@@ -36,6 +36,7 @@ const INTERFACE_PRIMARY_SECTIONS = new Set(['terminal', 'quick-commands', 'brows
 
 const INTERFACE_SECONDARY_SECTIONS = new Set([
   'appearance',
+  'models',
   'chat',
   'input',
   'notifications',
@@ -101,6 +102,7 @@ const LazyInterfaceSecondaryGroup = lazyWithPreload(() =>
       return (
         <>
           {m.renderAppearanceSettingsSection(context, t)}
+          {m.renderModelsSettingsSection(context, t)}
           {m.renderChatSettingsSection(context)}
           {m.renderInputSettingsSection(context, t)}
           {m.renderNotificationsSettingsSection(context, t)}

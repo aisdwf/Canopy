@@ -25,6 +25,7 @@ const SETTINGS_NAV_TARGETS = [
   'git',
   'tasks',
   'appearance',
+  'models',
   'chat',
   'input',
   'floating-workspace',

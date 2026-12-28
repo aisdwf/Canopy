@@ -39,6 +39,7 @@ const primaryPages = new Set([
   'general',
   'plugins',
   'bots',
+  'models',
   'chat-voice',
   'orchestration',
   'browser-computer-use',

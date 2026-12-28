@@ -96,8 +96,8 @@ export function harnessOptions(
   const choices =
     config?.models.map((item) => ({
       value: item.id,
-      label: item.model,
-      description: item.baseUrl
+      label: item.displayName || item.model,
+      description: item.displayName ? `${item.model} · ${item.baseUrl}` : item.baseUrl
     })) ?? []
   const modes = thinkingChoices(t)
   const permissions = harnessPermissionModes

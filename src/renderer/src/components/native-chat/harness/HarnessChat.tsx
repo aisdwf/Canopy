@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
+import { openModelSettings } from '@/components/settings/navigation/open-model-settings'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
@@ -36,11 +36,6 @@ import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { createHarnessSession, harnessFiles, sendTurn, type SessionStore } from './harness-session'
 import { restoreHarnessChanges } from './harness-rewind'
 import { harnessTranscript, harnessOptions } from './harness-native-chat'
-
-function openModels(): void {
-  appStoreActions.openSettingsTarget({ pane: 'chat', repoId: null, sectionId: 'harness' })
-  appStoreActions.openSettingsPage()
-}
 
 async function runRewind(store: SessionStore, rewind: () => Promise<void>): Promise<void> {
   store.setState({ rewinding: true })
@@ -280,7 +275,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   const stop = () => running?.abort()
   const addModel =
     config && !model ? (
-      <Button variant="outline" size="sm" onClick={openModels}>
+      <Button variant="outline" size="sm" onClick={openModelSettings}>
         {t('myHarness.add', 'Add model')}
       </Button>
     ) : null

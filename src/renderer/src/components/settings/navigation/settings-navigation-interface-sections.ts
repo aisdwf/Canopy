@@ -1,4 +1,3 @@
-import { AGENT_NAME } from '../../../../../shared/app-lifecycle/identity/app-identity'
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance/appearance-search'
 import { getLeftSidebarAppearanceEntry } from '@/components/settings/appearance/appearance-sidebar-search'
 import { getWorktreeCardStyleEntry } from '@/components/settings/appearance/appearance-worktree-card-style-search'
@@ -12,7 +11,7 @@ import { getShortcutsPaneSearchEntries } from '@/components/settings/shortcuts/s
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { Bell, Keyboard, MessageSquare, Palette, TextCursorInput } from 'lucide-react'
+import { Bell, Boxes, Keyboard, MessageSquare, Palette, TextCursorInput } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildInterfaceSettingsSections(
@@ -55,21 +54,39 @@ export function buildInterfaceSettingsSections(
       ],
       group: 'interface'
     },
+    ...(showDesktopOnlySettings
+      ? [
+          {
+            id: 'models',
+            title: t('myHarness.models', 'Finch models'),
+            description: t(
+              'myHarness.protocol',
+              'OpenAI-compatible Chat Completions. The first model is used for new chats.'
+            ),
+            icon: Boxes,
+            searchKeywords: [
+              'API',
+              'OpenAI',
+              'Magpie',
+              'gateway',
+              'tools',
+              '模型',
+              '网关',
+              '工具',
+              'thinking',
+              '思考'
+            ],
+            searchEntries: [],
+            group: 'interface'
+          }
+        ]
+      : []),
     {
       id: 'chat',
       title: t('settings.appearance.chat.title', 'Chat UI'),
       description: t('settings.chat.description', 'Choose how chats look and behave.'),
       icon: MessageSquare,
       searchEntries: [
-        ...(showDesktopOnlySettings
-          ? [
-              {
-                title: t('myHarness.settings', '{{agent}} models and tools', { agent: AGENT_NAME }),
-                targetSectionId: 'harness',
-                keywords: ['API', 'OpenAI', '模型', '工具']
-              }
-            ]
-          : []),
         ...getChatAppearanceSearchEntries(t),
         ...getChatTurnActivitySearchEntries(t),
         ...getChatBehaviorSearchEntries(t).filter(
