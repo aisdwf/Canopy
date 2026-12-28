@@ -49,6 +49,12 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
   const declined = '用户已拒绝，请停止操作。'
   if (name === 'set_task_stage') {
     const { stage } = toolSchemas.set_task_stage.parse(args)
+    if (!(await approve(`更新任务阶段 · ${current.stage} → ${stage}`))) {
+      return declined
+    }
+    if (check().stage !== current.stage) {
+      throw new Error('确认期间任务阶段已变更')
+    }
     const result = await appStoreActions.updateWorktreeMeta(
       worktree.id,
       { workspaceStatus: stage },

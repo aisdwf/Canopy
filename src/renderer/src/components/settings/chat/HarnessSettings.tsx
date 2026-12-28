@@ -289,7 +289,7 @@ export function HarnessSettings(): React.JSX.Element {
               <p className="text-settings-detail text-muted-foreground">
                 {t(
                   'myHarness.policy',
-                  'File changes and local shell commands require confirmation. The selected model receives tool results and, when read is enabled, project instructions from AGENTS.md or AGENT.md.'
+                  'Use the permissions menu in each chat to choose which actions require approval. The selected model receives tool results and, when read is enabled, project instructions from AGENTS.md or AGENT.md.'
                 )}
               </p>
             </div>

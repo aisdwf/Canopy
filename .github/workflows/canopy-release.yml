@@ -7,6 +7,10 @@ on:
         description: Build and release only the Windows x64 installer
         type: boolean
         default: false
+      replace_windows_tag:
+        description: To replace a Windows-only release, enter its exact tag (e.g. v1.0.1)
+        type: string
+        default: ''
 
 concurrency: canopy-release
 
@@ -110,6 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_ONLY: ${{ inputs.windows_only }}
+          REPLACE_TAG: ${{ inputs.replace_windows_tag }}
         run: |
           version=$(jq -r .version package.json)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -123,5 +128,44 @@ jobs:
           for file in "${installers[@]}"; do
             test -s "$file"
           done
+          if [[ -n "$REPLACE_TAG" ]]; then
+            if [[ "$WINDOWS_ONLY" != 'true' || "$REPLACE_TAG" != "v$version" ]]; then
+              echo "Replacement requires Windows only and the tag v$version" >&2
+              exit 1
+            fi
+            repo="repos/$GITHUB_REPOSITORY"
+            release=$(gh api "$repo/releases/tags/$REPLACE_TAG")
+            file=${installers[0]}
+            name=${file##*/}
+            old=$(jq -er --arg name "$name" '
+              select(.immutable != true and .draft == false and (.assets | length) == 1)
+              | .assets[0] | select(.name == $name) | .id' <<< "$release")
+            ref="$repo/git/refs/tags/$REPLACE_TAG"
+            base=$(gh api "$repo/git/ref/tags/$REPLACE_TAG" --jq '.object.sha')
+            [[ $(gh api "$repo/compare/$base...$GITHUB_SHA" --jq '.behind_by') == 0 ]] || exit 1
+
+            # Verify the staged upload before touching the existing download.
+            staged="staged-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$name"
+            cp "$file" "$RUNNER_TEMP/$staged"
+            trap 'gh release delete-asset "$REPLACE_TAG" "$staged" --repo "$GITHUB_REPOSITORY" --yes || true' EXIT
+            gh release upload "$REPLACE_TAG" "$RUNNER_TEMP/$staged" --repo "$GITHUB_REPOSITORY"
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            new=$(gh api "$repo/releases/tags/$REPLACE_TAG" | jq -er --arg name "$staged" --arg digest "$digest" '
+              .assets[] | select(.name == $name and .digest == $digest) | .id')
+            rename_asset() {
+              gh api -X PATCH "$repo/releases/assets/$1" -f name="$2" --silent
+            }
+            [[ $(gh api "$repo/git/ref/tags/$REPLACE_TAG" --jq '.object.sha') == "$base" ]] || exit 1
+            rename_asset "$old" "previous-$name"
+            if ! rename_asset "$new" "$name" || ! gh api -X PATCH "$ref" -f sha="$GITHUB_SHA" -F force=true --silent; then
+              rename_asset "$new" "$staged"
+              rename_asset "$old" "$name"
+              exit 1
+            fi
+            trap - EXIT
+            gh api -X DELETE "$repo/releases/assets/$old" --silent
+            gh release edit "$REPLACE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+            exit 0
+          fi
           gh release create "v$version" "${installers[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$version" --latest --notes-file "$RUNNER_TEMP/notes.md"

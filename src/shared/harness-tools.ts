@@ -84,6 +84,6 @@ export const toolSchemas = {
   shell: lazyZodSchema(() =>
     z
       .strictObject({ command: z.string().min(1) })
-      .describe('Run a non-interactive command in the workspace with user approval.')
+      .describe('Run a non-interactive command in the workspace under the current approval policy.')
   )
 } satisfies Record<SessionTool, z.ZodType>

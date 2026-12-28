@@ -6,6 +6,13 @@ import type {
   ThinkingMode
 } from '../../../../../shared/harness'
 import { thinkingChoices } from './thinking-choices'
+import { harnessPermissionModes, type HarnessPermissionMode } from './harness-tools'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  nativeChatPermissionModeLabel,
+  nativeChatPermissionPickerTitle
+} from '../session/options/controls/native-chat-permission-mode-labels'
 import type {
   NativeChatBlock,
   NativeChatMessage
@@ -83,6 +90,7 @@ export function harnessOptions(
   store: ReturnType<typeof createHarnessSession>,
   working: boolean,
   thinking: ThinkingMode | undefined,
+  permissionMode: HarnessPermissionMode,
   t: Translate
 ): Pick<NativeChatStructuredComposerTransport, 'optionSnapshot' | 'optionsSurface'> {
   const choices =
@@ -92,14 +100,31 @@ export function harnessOptions(
       description: item.baseUrl
     })) ?? []
   const modes = thinkingChoices(t)
+  const permissions = harnessPermissionModes
+    .filter((mode) => allowedAgentPermission(mode) === mode)
+    .map((value) => ({ value, label: nativeChatPermissionModeLabel(value, t) }))
   function snapshot(
     selected: HarnessModel | undefined,
-    override?: ThinkingMode
+    override: ThinkingMode | undefined,
+    permission: HarnessPermissionMode
   ): SessionOptionDescriptor[] {
     if (!selected) {
       return []
     }
     return [
+      {
+        id: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+        label: nativeChatPermissionPickerTitle(t),
+        category: 'mode',
+        kind: {
+          type: 'select',
+          currentValue: allowedAgentPermission(permission),
+          choices: permissions
+        },
+        valueSource: 'applied',
+        transport: 'agent-session',
+        settable: !working
+      },
       {
         id: 'model',
         label: t('myHarness.modelId', 'Model ID'),
@@ -124,25 +149,33 @@ export function harnessOptions(
       }
     ]
   }
-  const optionSnapshot = snapshot(model, thinking)
+  const optionSnapshot = snapshot(model, thinking, permissionMode)
   return {
     optionSnapshot,
     optionsSurface: {
       getSnapshot: () => optionSnapshot,
       setOption: async (id, value) => {
         const state = store.getState()
-        if (state.running || state.rewinding) {
+        if (state.running || state.rewinding || !model) {
           return { snapshot: optionSnapshot }
         }
         const selected = config?.models.find((item) => item.id === value)
-        if (id === 'model' && selected && selected.id !== model?.id) {
-          store.setState({ modelId: selected.id, thinking: undefined })
-          return { snapshot: snapshot(selected) }
+        if (id === 'model' && selected && selected.id !== model.id) {
+          store.setState({ modelId: selected.id, thinking: undefined, permissionMode: 'ask' })
+          return { snapshot: snapshot(selected, undefined, 'ask') }
+        }
+        const choice = permissions.find((item) => item.value === value)
+        if (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID && choice) {
+          const permission = allowedAgentPermission(choice.value)
+          const override = state.modelId === model.id ? state.thinking : undefined
+          store.setState({ modelId: model.id, permissionMode: permission, thinking: override })
+          return { snapshot: snapshot(model, override, permission) }
         }
         const mode = modes.find((item) => item.value === value)
-        if (id === 'thinking' && model && mode) {
-          store.setState({ modelId: model.id, thinking: mode.value })
-          return { snapshot: snapshot(model, mode.value) }
+        if (id === 'thinking' && mode) {
+          const permission = state.modelId === model.id ? state.permissionMode : 'ask'
+          store.setState({ modelId: model.id, thinking: mode.value, permissionMode: permission })
+          return { snapshot: snapshot(model, mode.value, permission) }
         }
         return { snapshot: optionSnapshot }
       },

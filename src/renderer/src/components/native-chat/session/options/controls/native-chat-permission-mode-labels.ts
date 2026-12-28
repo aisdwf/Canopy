@@ -48,6 +48,12 @@ export function nativeChatPermissionModeDescription(
 ): string {
   switch (mode) {
     case 'ask':
+      if (agent === 'harness') {
+        return t(
+          'components.native-chat.composer.permissionHarnessAskDescription',
+          'Asks before file changes, shell commands and workflow updates'
+        )
+      }
       if (agent !== 'claude') {
         return t(
           'components.native-chat.composer.permissionAskSharedDescription',
@@ -70,11 +76,23 @@ export function nativeChatPermissionModeDescription(
         'Approves file edits and file commands; asks for the rest'
       )
     case 'auto':
+      if (agent === 'harness') {
+        return t(
+          'components.native-chat.composer.permissionHarnessAutoDescription',
+          'Approves workspace file changes and asks before shell commands or workflow updates'
+        )
+      }
       return t(
         'components.native-chat.composer.permissionAutoDescription',
         'Reviews approval requests for you'
       )
     case 'full-access':
+      if (agent === 'harness') {
+        return t(
+          'components.native-chat.composer.permissionHarnessFullAccessDescription',
+          'Runs all enabled tools without asking, including shell commands and Gitea updates'
+        )
+      }
       if (agent === 'codex') {
         return t(
           'components.native-chat.composer.permissionFullAccessCodexDescription',

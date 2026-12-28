@@ -73,6 +73,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   const {
     modelId,
     thinking,
+    permissionMode,
     messages,
     partial,
     running,
@@ -232,9 +233,10 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         store,
         working || Boolean(rewinding),
         modelId === model?.id ? thinking : undefined,
+        modelId === model?.id ? permissionMode : 'ask',
         t
       ),
-    [config, model, store, working, rewinding, modelId, thinking, t]
+    [config, model, store, working, rewinding, modelId, thinking, permissionMode, t]
   )
   const transport: NativeChatStructuredComposerTransport = {
     ...options,

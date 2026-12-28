@@ -17,12 +17,18 @@ import {
   type ThinkingMode
 } from '../../../../../shared/harness'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { bounded, executeTool, readProjectInstructions } from './harness-tools'
+import {
+  bounded,
+  executeTool,
+  readProjectInstructions,
+  type HarnessPermissionMode
+} from './harness-tools'
 import type { HarnessChange } from './harness-rewind'
 
 type Session = {
   modelId?: string
   thinking?: ThinkingMode
+  permissionMode: HarnessPermissionMode
   changes: HarnessChange[]
   rewinding?: boolean
   returnedPrompt?: string
@@ -37,6 +43,7 @@ type Session = {
 
 export function createHarnessSession() {
   return createStore<Session>(() => ({
+    permissionMode: 'ask',
     messages: [],
     changes: [],
     epoch: 0,
@@ -71,12 +78,7 @@ function lookupKey(call: HarnessCall): string | undefined {
   }
 }
 
-function requestApproval(
-  store: SessionStore,
-  signal: AbortSignal,
-  description: string
-): Promise<boolean> {
-  signal.throwIfAborted()
+function requestApproval(store: SessionStore, description: string): Promise<boolean> {
   return new Promise((resolve) => {
     const answer = (accepted: boolean): void => {
       store.setState({ approval: undefined })
@@ -94,7 +96,14 @@ export async function sendTurn(
   revision: string,
   repos: readonly Repo[]
 ): Promise<void> {
-  const { messages: prior, running, rewinding, modelId, thinking } = store.getState()
+  const {
+    messages: prior,
+    running,
+    rewinding,
+    modelId,
+    thinking,
+    permissionMode
+  } = store.getState()
   const root = workspaceFileRoot(worktree)
   if (running || rewinding || !draft.trim() || !root) {
     return
@@ -104,10 +113,12 @@ export async function sendTurn(
   let messages: HarnessMessage[] = [...prior, { role: 'user', content: draft.trim() }]
   const update = store.setState
   const override = modelId === model.id ? thinking : undefined
+  const permission = modelId === model.id ? permissionMode : 'ask'
   update({
     messages,
     modelId: model.id,
     thinking: override,
+    permissionMode: permission,
     partial: '',
     error: '',
     running: controller
@@ -185,6 +196,7 @@ export async function sendTurn(
             root,
             files,
             enabled: [...enabled, ...(workflow?.tools ?? [])],
+            permissionMode: permission,
             onChange: (change) =>
               update((state) => ({
                 changes: [...state.changes, { ...change, turn: prior.length, files }]
@@ -202,7 +214,7 @@ export async function sendTurn(
               }),
             signal,
             shell: (command) => api.shell({ ...request, command }),
-            approve: (description) => requestApproval(store, signal, description)
+            approve: (description) => requestApproval(store, description)
           })
           if (key) {
             lookups?.add(key)

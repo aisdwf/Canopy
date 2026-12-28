@@ -10,6 +10,8 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { resolveRuntimePath } from '../../../../../shared/file-access/cross-platform-path'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { toolSchemas } from '../../../../../shared/harness-tools'
+import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { HarnessEdit } from './harness-rewind'
 import type {
   HarnessCall,
@@ -43,10 +45,18 @@ export async function readProjectInstructions(
   return { name: entry.name, content: bounded(file.content.trim()) }
 }
 
+export const harnessPermissionModes = [
+  'ask',
+  'auto',
+  'full-access'
+] as const satisfies readonly AgentChatPermissionMode[]
+export type HarnessPermissionMode = (typeof harnessPermissionModes)[number]
+
 export type ToolContext = {
   files: RuntimeFileOperationArgs
   root: string
   enabled: SessionTool[]
+  permissionMode: HarnessPermissionMode
   workflow: (name: WorkflowTool, args: unknown, approve: ToolContext['approve']) => Promise<string>
   signal: AbortSignal
   approve: (description: string) => Promise<boolean>
@@ -98,10 +108,18 @@ export async function checkedPath(
 }
 
 export async function executeTool(call: HarnessCall, context: ToolContext): Promise<string> {
-  const { files, root, signal, approve } = context
+  const { files, root, signal } = context
   const name = context.enabled.find((tool) => tool === call.function.name)
   if (!name) {
     throw new Error('Tool disabled or unknown')
+  }
+  const approve = async (description: string): Promise<boolean> => {
+    signal.throwIfAborted()
+    const mode = allowedAgentPermission(context.permissionMode)
+    if (mode === 'full-access' || (mode === 'auto' && (name === 'write' || name === 'edit'))) {
+      return true
+    }
+    return context.approve(description)
   }
   const args: unknown = JSON.parse(call.function.arguments || '{}')
   signal.throwIfAborted()
