@@ -1,4 +1,11 @@
-import type { HarnessConfig, HarnessMessage, HarnessModel } from '../../../../../shared/harness'
+import type { Translate } from '@/i18n/use-translate'
+import type {
+  HarnessConfig,
+  HarnessMessage,
+  HarnessModel,
+  ThinkingMode
+} from '../../../../../shared/harness'
+import { thinkingChoices } from './thinking-choices'
 import type {
   NativeChatBlock,
   NativeChatMessage
@@ -75,7 +82,8 @@ export function harnessOptions(
   model: HarnessModel | undefined,
   store: ReturnType<typeof createHarnessSession>,
   working: boolean,
-  label: string
+  thinking: ThinkingMode | undefined,
+  t: Translate
 ): Pick<NativeChatStructuredComposerTransport, 'optionSnapshot' | 'optionsSurface'> {
   const choices =
     config?.models.map((item) => ({
@@ -83,34 +91,58 @@ export function harnessOptions(
       label: item.model,
       description: item.baseUrl
     })) ?? []
-  const snapshot = (currentValue: string | undefined): SessionOptionDescriptor[] =>
-    currentValue
-      ? [
-          {
-            id: 'model',
-            label,
-            category: 'model',
-            kind: { type: 'select', currentValue, choices },
-            valueSource: 'applied',
-            transport: 'agent-session',
-            settable: !working
-          }
-        ]
-      : []
-  const optionSnapshot = snapshot(model?.id)
+  const modes = thinkingChoices(t)
+  function snapshot(
+    selected: HarnessModel | undefined,
+    override?: ThinkingMode
+  ): SessionOptionDescriptor[] {
+    if (!selected) {
+      return []
+    }
+    return [
+      {
+        id: 'model',
+        label: t('myHarness.modelId', 'Model ID'),
+        category: 'model',
+        kind: { type: 'select', currentValue: selected.id, choices },
+        valueSource: 'applied',
+        transport: 'agent-session',
+        settable: !working
+      },
+      {
+        id: 'thinking',
+        label: t('myHarness.thinking', 'Thinking'),
+        category: 'model_config',
+        kind: {
+          type: 'select',
+          currentValue: override ?? selected.thinking ?? 'default',
+          choices: modes
+        },
+        valueSource: 'applied',
+        transport: 'agent-session',
+        settable: !working
+      }
+    ]
+  }
+  const optionSnapshot = snapshot(model, thinking)
   return {
     optionSnapshot,
     optionsSurface: {
       getSnapshot: () => optionSnapshot,
       setOption: async (id, value) => {
-        if (
-          id === 'model' &&
-          typeof value === 'string' &&
-          !store.getState().running &&
-          choices.some((item) => item.value === value)
-        ) {
-          store.setState({ modelId: value })
-          return { snapshot: snapshot(value) }
+        const state = store.getState()
+        if (state.running || state.rewinding) {
+          return { snapshot: optionSnapshot }
+        }
+        const selected = config?.models.find((item) => item.id === value)
+        if (id === 'model' && selected && selected.id !== model?.id) {
+          store.setState({ modelId: selected.id, thinking: undefined })
+          return { snapshot: snapshot(selected) }
+        }
+        const mode = modes.find((item) => item.value === value)
+        if (id === 'thinking' && model && mode) {
+          store.setState({ modelId: model.id, thinking: mode.value })
+          return { snapshot: snapshot(model, mode.value) }
         }
         return { snapshot: optionSnapshot }
       },

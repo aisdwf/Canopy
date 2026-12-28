@@ -20,6 +20,7 @@ import { sayNativeChatRewindCheckpointUnavailable } from './native-chat-rewind-c
 type PendingRewindPrompt = {
   id: number
   itemId: string
+  fileDescription?: string
   checkCheckpoint: (
     itemId: string,
     signal?: AbortSignal
@@ -34,7 +35,8 @@ export type NativeChatRewindDialogController = {
     checkCheckpoint: (
       itemId: string,
       signal?: AbortSignal
-    ) => Promise<AgentSessionRewindCheckpointAvailability>
+    ) => Promise<AgentSessionRewindCheckpointAvailability>,
+    fileDescription?: string
   ) => Promise<AgentSessionRewindConfirmAnswer>
   subscribe: (listener: (prompt: PendingRewindPrompt | null) => void) => () => void
   settle: (promptId: number, answer: AgentSessionRewindConfirmAnswer) => void
@@ -52,12 +54,12 @@ export function createNativeChatRewindDialogController(): NativeChatRewindDialog
   }
   return {
     hasHost: () => listeners.size > 0,
-    open: (itemId, checkCheckpoint) =>
+    open: (itemId, checkCheckpoint, fileDescription) =>
       new Promise<AgentSessionRewindConfirmAnswer>((resolve) => {
         if (current) {
           current.resolve({ confirmed: false })
         }
-        current = { id: nextId++, itemId, checkCheckpoint, resolve }
+        current = { id: nextId++, itemId, checkCheckpoint, resolve, fileDescription }
         emit()
       }),
     subscribe: (listener) => {
@@ -186,7 +188,7 @@ function NativeChatRewindDialog({
               {t('components.native-chat.rewind.restoreFilesLabel', 'Also rewind workspace files')}
             </span>
             <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-              {toggleNote}
+              {prompt.fileDescription ?? toggleNote}
             </span>
           </span>
         </label>

@@ -20,18 +20,37 @@ import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatEmptyState } from '../host-access/NativeChatEmptyState'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import { useNativeChatRevealLatest } from '../messages/actions/use-native-chat-reveal-latest'
+import { returnMessageToComposer } from '../session/structured/delivery/structured-agent-session-message-hand-back'
+import { NativeChatRewindContext } from '../messages/actions/native-chat-rewind-context'
+import {
+  createNativeChatRewindDialogController,
+  NativeChatRewindDialogHost
+} from '../messages/actions/NativeChatRewindDialog'
+import type { NativeChatRewindSurface } from '../messages/actions/use-native-chat-rewind-host'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../NativeChatSurface'
 import { useNativeChatSurface } from '../use-native-chat-surface'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
-import { createHarnessSession, sendTurn } from './harness-session'
+import { createHarnessSession, harnessFiles, sendTurn, type SessionStore } from './harness-session'
+import { restoreHarnessChanges } from './harness-rewind'
 import { harnessTranscript, harnessOptions } from './harness-native-chat'
 
 function openModels(): void {
   appStoreActions.openSettingsTarget({ pane: 'chat', repoId: null, sectionId: 'harness' })
   appStoreActions.openSettingsPage()
+}
+
+async function runRewind(store: SessionStore, rewind: () => Promise<void>): Promise<void> {
+  store.setState({ rewinding: true })
+  try {
+    await rewind()
+  } catch (reason) {
+    store.setState({ error: errorMessage(reason) })
+  } finally {
+    store.setState({ rewinding: false })
+  }
 }
 
 export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Element {
@@ -51,7 +70,19 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   const [store] = useState(() => memory.saved ?? createHarnessSession())
   const { write } = memory
   useLayoutEffect(() => write(store), [write, store])
-  const { modelId, messages, partial, running, approval, activeTool, error } = useStore(store)
+  const {
+    modelId,
+    thinking,
+    messages,
+    partial,
+    running,
+    approval,
+    activeTool,
+    error,
+    rewinding,
+    returnedPrompt,
+    epoch
+  } = useStore(store)
   const settingsOpen = useAppStoreKey('activeView') === 'settings'
   const [config, setConfig] = useState<HarnessConfig>()
   useEffect(() => {
@@ -84,6 +115,98 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   const working = Boolean(running)
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const { messageListRef, revealLatest } = useNativeChatRevealLatest()
+  const [dialog] = useState(createNativeChatRewindDialogController)
+  const rewind = useMemo<NativeChatRewindSurface>(
+    () => ({
+      disabledReason:
+        working || rewinding
+          ? t('components.native-chat.rewind.busy', 'Available when chat is idle')
+          : null,
+      async request(itemId) {
+        const state = store.getState()
+        const index = state.messages.findIndex(
+          (message, i) => message.role === 'user' && itemId === `${sessionId}:${i}`
+        )
+        const prompt = state.messages[index]
+        if (
+          state.running ||
+          state.rewinding ||
+          state.epoch !== epoch ||
+          prompt?.role !== 'user' ||
+          !dialog.hasHost()
+        ) {
+          return
+        }
+        const changes = state.changes.filter((change) => change.turn >= index)
+        const count = new Set(changes.map((change) => change.filePath)).size
+        const canRestore = count > 0 && Boolean(root && workspace)
+        const description =
+          count === 0
+            ? t(
+                'myHarness.noChanges',
+                'No file edits recorded by Finch since this message. Shell and workflow actions are outside rewind.'
+              )
+            : canRestore
+              ? t(
+                  'myHarness.restoreScope',
+                  'Undo Finch edits and creations in {{total}} file(s). Shell, Git and Gitea actions are outside rewind. Conflicting edits stop the restore.',
+                  { total: count }
+                )
+              : t(
+                  'myHarness.ownerChanged',
+                  'Workspace or host changed. Rewind the conversation only.'
+                )
+        await runRewind(store, async () => {
+          const answer = await dialog.open(
+            itemId,
+            async () =>
+              canRestore
+                ? { canRestoreFiles: true }
+                : { canRestoreFiles: false, reason: 'no-checkpoint' },
+            description
+          )
+          if (
+            typeof answer === 'boolean' ||
+            !answer.confirmed ||
+            store.getState().messages !== state.messages
+          ) {
+            return
+          }
+          let warning = ''
+          if (answer.restoreFiles && workspace && root) {
+            warning = await restoreHarnessChanges(changes, harnessFiles(workspace, root))
+          }
+          store.setState({
+            messages: state.messages.slice(0, index),
+            changes: state.changes.filter((change) => change.turn < index),
+            epoch: state.epoch + 1,
+            returnedPrompt: prompt.content,
+            partial: '',
+            error: warning
+          })
+        })
+      }
+    }),
+    [working, rewinding, t, store, sessionId, epoch, dialog, root, workspace]
+  )
+  useLayoutEffect(() => {
+    if (
+      returnedPrompt &&
+      isVisible &&
+      !rewinding &&
+      composerRef.current?.acceptsText() &&
+      store.getState().returnedPrompt === returnedPrompt
+    ) {
+      returnMessageToComposer(chatPaneKey(sessionId), `rewound-${epoch}`, [
+        { type: 'text', text: returnedPrompt }
+      ])
+      if (isFocusedGroup) {
+        composerRef.current.focus({ caretAtEnd: true })
+      }
+      store.setState({ returnedPrompt: undefined })
+      revealLatest()
+    }
+  }, [returnedPrompt, isVisible, isFocusedGroup, rewinding, store, revealLatest, sessionId, epoch])
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const surface = useNativeChatSurface({
     tabId,
@@ -95,15 +218,23 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     fileLinkContext: imageOwner?.fileLinkContext ?? null,
     composerReady: !approval,
     conversationShown: messages.length > 0,
-    menu: { actions: props.contextMenuActions }
+    menu: { actions: props.contextMenuActions, rewind }
   })
   const session = useMemo(
     () => harnessTranscript(sessionId, messages, partial, working),
     [sessionId, messages, partial, working]
   )
   const options = useMemo(
-    () => harnessOptions(config, model, store, working, t('myHarness.modelId', 'Model ID')),
-    [config, model, store, working, t]
+    () =>
+      harnessOptions(
+        config,
+        model,
+        store,
+        working || Boolean(rewinding),
+        modelId === model?.id ? thinking : undefined,
+        t
+      ),
+    [config, model, store, working, rewinding, modelId, thinking, t]
   )
   const transport: NativeChatStructuredComposerTransport = {
     ...options,
@@ -116,7 +247,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
       : !root
         ? t('myHarness.workspace', 'Select a workspace')
         : undefined,
-    sendOut: working,
+    sendOut: working || Boolean(rewinding),
     acceptsImages: false,
     sessionCommands: [],
     conversationCommands: [],
@@ -133,7 +264,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         !config ||
         !text.trim() ||
         attachments.length ||
-        store.getState().running
+        store.getState().running ||
+        store.getState().rewinding
       ) {
         return false
       }
@@ -155,13 +287,16 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
       <NativeChatDockTranscript>
         <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
         {messages.length ? (
-          <NativeChatMessageList
-            ref={messageListRef}
-            session={session}
-            isVisible={isVisible}
-            isWorking={working && !approval}
-            expandSignal={false}
-          />
+          <NativeChatRewindContext.Provider value={rewind}>
+            <NativeChatMessageList
+              key={epoch}
+              ref={messageListRef}
+              session={session}
+              isVisible={isVisible}
+              isWorking={working && !approval}
+              expandSignal={false}
+            />
+          </NativeChatRewindContext.Provider>
         ) : (
           <NativeChatEmptyState kind="empty" agent={agent} status={addModel} />
         )}
@@ -216,6 +351,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
           />
         </div>
       </NativeChatDock>
+      <NativeChatRewindDialogHost controller={dialog} />
     </NativeChatSurface>
   )
 }

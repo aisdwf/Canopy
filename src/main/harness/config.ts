@@ -9,7 +9,14 @@ import { inCredentialFileOrder, stageCredentialFile } from '../credentials/crede
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { harnessTools, type HarnessConfig, type HarnessInput } from '../../shared/harness'
+import {
+  harnessProfiles,
+  harnessTools,
+  thinkingFormats,
+  thinkingModes,
+  type HarnessConfig,
+  type HarnessInput
+} from '../../shared/harness'
 
 const store = createEncryptedApiKeyFileStore({
   fileName: 'harness.enc',
@@ -24,6 +31,9 @@ const schema = lazyZodSchema(() =>
       z.object({
         id: z.uuid(),
         model: z.string().trim().min(1),
+        profile: z.enum(harnessProfiles).optional(),
+        thinking: z.enum(thinkingModes).optional(),
+        thinkingFormat: z.enum(thinkingFormats).optional(),
         baseUrl: z.string().trim(),
         apiKey: z.string().trim().optional(),
         tools: z.array(z.enum(harnessTools))

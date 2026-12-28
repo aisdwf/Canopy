@@ -10,14 +10,23 @@ import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   availableHarnessTools,
+  usesQwen38,
+  type HarnessCall,
   type HarnessMessage,
-  type HarnessModel
+  type HarnessModel,
+  type ThinkingMode
 } from '../../../../../shared/harness'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { bounded, executeTool, readProjectInstructions } from './harness-tools'
+import type { HarnessChange } from './harness-rewind'
 
 type Session = {
   modelId?: string
+  thinking?: ThinkingMode
+  changes: HarnessChange[]
+  rewinding?: boolean
+  returnedPrompt?: string
+  epoch: number
   messages: HarnessMessage[]
   partial: string
   error: string
@@ -27,9 +36,40 @@ type Session = {
 }
 
 export function createHarnessSession() {
-  return createStore<Session>(() => ({ messages: [], partial: '', error: '' }))
+  return createStore<Session>(() => ({
+    messages: [],
+    changes: [],
+    epoch: 0,
+    partial: '',
+    error: ''
+  }))
 }
-type SessionStore = ReturnType<typeof createHarnessSession>
+export type SessionStore = ReturnType<typeof createHarnessSession>
+
+export function harnessFiles(worktree: Worktree, root: string) {
+  const files = buildWorkspaceFileContext(worktree.id, root, worktree.runtimeOwnerEnvironmentId)
+  if (
+    files.target.kind === 'local' &&
+    (getConnectionId(worktree.id) === undefined ||
+      (worktree.hostId && worktree.hostId !== 'local' && !files.connectionId))
+  ) {
+    throw new Error('Workspace host unavailable')
+  }
+  return files
+}
+
+function lookupKey(call: HarnessCall): string | undefined {
+  const { name, arguments: raw } = call.function
+  if (!['ls', 'find', 'grep', 'read'].includes(name)) {
+    return undefined
+  }
+  try {
+    const args = JSON.parse(raw || '{}')
+    return name + JSON.stringify(args, Object.keys(args).sort())
+  } catch {
+    return undefined
+  }
+}
 
 function requestApproval(
   store: SessionStore,
@@ -54,16 +94,24 @@ export async function sendTurn(
   revision: string,
   repos: readonly Repo[]
 ): Promise<void> {
-  const { messages: prior, running } = store.getState()
+  const { messages: prior, running, rewinding, modelId, thinking } = store.getState()
   const root = workspaceFileRoot(worktree)
-  if (running || !draft.trim() || !root) {
+  if (running || rewinding || !draft.trim() || !root) {
     return
   }
   const controller = new AbortController()
   const { signal } = controller
   let messages: HarnessMessage[] = [...prior, { role: 'user', content: draft.trim() }]
   const update = store.setState
-  update({ messages, modelId: model.id, partial: '', error: '', running: controller })
+  const override = modelId === model.id ? thinking : undefined
+  update({
+    messages,
+    modelId: model.id,
+    thinking: override,
+    partial: '',
+    error: '',
+    running: controller
+  })
   const api = window.api.harness
   const request = {
     requestId: createNonSecureContextUuid(),
@@ -82,36 +130,54 @@ export async function sendTurn(
     }
   })
   try {
-    const files = buildWorkspaceFileContext(worktree.id, root, worktree.runtimeOwnerEnvironmentId)
-    if (
-      files.target.kind === 'local' &&
-      (getConnectionId(worktree.id) === undefined ||
-        (worktree.hostId && worktree.hostId !== 'local' && !files.connectionId))
-    ) {
-      throw new Error('Workspace host unavailable')
-    }
+    const files = harnessFiles(worktree, root)
     const localWorkspace =
       files.target.kind === 'local' && !files.connectionId && !isWslUncPath(root)
     const enabled = availableHarnessTools(model.tools, localWorkspace)
     const workflow = workflowContext(worktree, repos)
     const context = {
       workflow,
+      thinking: override,
       localWorkspace,
       branch: !worktree.unverified && root === worktree.path ? worktree.branch : undefined,
       instructions: enabled.includes('read')
         ? await readProjectInstructions(files, root)
         : undefined
     }
+    const lookups = usesQwen38(model) ? new Set<string>() : undefined
+    let repeatedRounds = 0
     for (let round = 0; round < 20; round++) {
       signal.throwIfAborted()
-      const reply = await api.complete({ ...request, ...context, messages })
+      const finishWithResults = repeatedRounds >= 2
+      const reply = await api.complete({ ...request, ...context, messages, finishWithResults })
       signal.throwIfAborted()
+      if (finishWithResults && reply.tool_calls?.length) {
+        throw new Error('Model repeated lookups after tools were disabled')
+      }
       messages = [...messages, reply]
       update({ messages, partial: '' })
       if (!reply.tool_calls?.length) {
         return
       }
+      let onlyRepeats = true
       for (const call of reply.tool_calls) {
+        const key = lookups && lookupKey(call)
+        if (key && lookups?.has(key)) {
+          messages = [
+            ...messages,
+            {
+              role: 'tool',
+              tool_call_id: call.id,
+              content: '本轮已有相同查询的结果。请使用上文结果，或调整查询参数。'
+            }
+          ]
+          update({ messages })
+          continue
+        }
+        onlyRepeats = false
+        if (!key) {
+          lookups?.clear()
+        }
         update({ activeTool: call.function.name })
         let content: string
         try {
@@ -119,6 +185,10 @@ export async function sendTurn(
             root,
             files,
             enabled: [...enabled, ...(workflow?.tools ?? [])],
+            onChange: (change) =>
+              update((state) => ({
+                changes: [...state.changes, { ...change, turn: prior.length, files }]
+              })),
             workflow: (name, args, approve) =>
               executeWorkflowTool({
                 name,
@@ -134,12 +204,16 @@ export async function sendTurn(
             shell: (command) => api.shell({ ...request, command }),
             approve: (description) => requestApproval(store, signal, description)
           })
+          if (key) {
+            lookups?.add(key)
+          }
         } catch (error) {
           content = `Error: ${errorMessage(error)}`
         }
         messages = [...messages, { role: 'tool', tool_call_id: call.id, content: bounded(content) }]
         update({ messages, activeTool: undefined })
       }
+      repeatedRounds = onlyRepeats ? repeatedRounds + 1 : 0
     }
     throw new Error('Tool round limit reached (20)')
   } catch (error) {

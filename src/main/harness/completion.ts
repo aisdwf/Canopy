@@ -138,17 +138,37 @@ export async function parseCompletion(
   return { role: 'assistant', content: text || null, ...(calls.size ? { tool_calls } : {}) }
 }
 
+function thinkingParameters(request: HarnessRequest, model: Provider) {
+  const mode = request.thinking ?? model.thinking
+  if (!mode || mode === 'default') {
+    return {}
+  }
+  const enabled = mode === 'think'
+  switch (model.thinkingFormat) {
+    case 'parameter':
+      return { enable_thinking: enabled }
+    case 'think':
+      return { think: enabled }
+    case 'command':
+      return {}
+    case 'template':
+    case undefined:
+      return { chat_template_kwargs: { enable_thinking: enabled } }
+  }
+}
+
 export async function complete(
   request: HarnessRequest,
   model: Provider,
   signal: AbortSignal,
   onText: (part: string) => void
 ): Promise<HarnessReply> {
-  const tools = [
+  const available = [
     ...availableHarnessTools(model.tools, request.localWorkspace),
     ...(request.workflow?.tools ?? [])
   ]
-  const content = harnessSystemPrompt(model.model, request, tools)
+  const tools = request.finishWithResults ? [] : available
+  const content = harnessSystemPrompt(model, request, available)
   const response = await fetch(endpoint(model.baseUrl), {
     method: 'POST',
     redirect: 'error',
@@ -160,7 +180,8 @@ export async function complete(
     body: JSON.stringify({
       model: model.model,
       stream: true,
-      messages: [{ role: 'system', content }, ...harnessTurnMessages(request)],
+      ...thinkingParameters(request, model),
+      messages: [{ role: 'system', content }, ...harnessTurnMessages(request, model)],
       ...(tools.length ? { tools: tools.map(definition) } : {})
     })
   })

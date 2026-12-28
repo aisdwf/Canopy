@@ -1,6 +1,18 @@
 export const harnessTools = ['ls', 'find', 'grep', 'read', 'write', 'edit', 'shell'] as const
 export type HarnessTool = (typeof harnessTools)[number]
 
+export const harnessProfiles = ['auto', 'qwen38', 'standard'] as const
+export const thinkingModes = ['default', 'think', 'nothink'] as const
+export const thinkingFormats = ['template', 'parameter', 'think', 'command'] as const
+export type ThinkingMode = (typeof thinkingModes)[number]
+
+export function usesQwen38(model: Pick<HarnessModel, 'model' | 'profile'>): boolean {
+  if (model.profile && model.profile !== 'auto') {
+    return model.profile === 'qwen38'
+  }
+  return /(?:^|[^a-z0-9])qwen[\s./:_-]*3[._-]?8[\s./:_-]*27b(?:$|[^a-z0-9])/i.test(model.model)
+}
+
 export function availableHarnessTools(
   tools: HarnessTool[],
   localWorkspace: boolean
@@ -32,6 +44,9 @@ export type HarnessWorkflow = {
 export type HarnessModel = {
   id: string
   model: string
+  profile?: (typeof harnessProfiles)[number]
+  thinking?: ThinkingMode
+  thinkingFormat?: (typeof thinkingFormats)[number]
   baseUrl: string
   hasKey: boolean
   tools: HarnessTool[]
@@ -55,6 +70,8 @@ export type HarnessMessage =
 
 export type HarnessRequest = {
   requestId: string
+  thinking?: ThinkingMode
+  finishWithResults?: boolean
   revision: string
   modelId: string
   workspace: string

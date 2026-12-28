@@ -10,6 +10,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { resolveRuntimePath } from '../../../../../shared/file-access/cross-platform-path'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { toolSchemas } from '../../../../../shared/harness-tools'
+import type { HarnessEdit } from './harness-rewind'
 import type {
   HarnessCall,
   HarnessRequest,
@@ -50,10 +51,11 @@ export type ToolContext = {
   signal: AbortSignal
   approve: (description: string) => Promise<boolean>
   shell: (command: string) => Promise<string>
+  onChange: (change: HarnessEdit) => void
 }
 
-async function checkedPath(
-  { files, root, signal }: ToolContext,
+export async function checkedPath(
+  { files, root, signal }: Pick<ToolContext, 'files' | 'root' | 'signal'>,
   raw: string,
   create = false
 ): Promise<string> {
@@ -184,6 +186,7 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
       const create = 'content' in input
       const filePath = await checkedPath(context, input.path, create)
       let content: string
+      let undo: HarnessEdit['undo'] = null
       let expectedSignature = 'missing'
       let preview: string
       if (create) {
@@ -204,6 +207,7 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
         }
         content =
           file.content.slice(0, index) + newText + file.content.slice(index + oldText.length)
+        undo = { index, oldText, insertedLength: newText.length }
         expectedSignature = getDiskBaselineSignature(file.content)
         preview = `- ${oldText.replaceAll('\n', '\n- ')}\n+ ${newText.replaceAll('\n', '\n+ ')}`
       }
@@ -222,6 +226,14 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
       )
       if (!result.ok) {
         throw new Error(`Write refused: ${result.diskConflict}. Read the file before editing.`)
+      }
+      if (!result.unchanged) {
+        context.onChange({
+          path: input.path,
+          filePath,
+          signature: getDiskBaselineSignature(content),
+          undo
+        })
       }
       return (result.unchanged ? 'Unchanged: ' : 'Saved: ') + input.path
     }
