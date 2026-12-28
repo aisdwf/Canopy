@@ -15,6 +15,7 @@ import {
   availableHarnessTools,
   usesQwen38,
   type HarnessCall,
+  type HarnessConfig,
   type HarnessMessage,
   type HarnessModel,
   type HarnessSnapshot,
@@ -104,7 +105,7 @@ export async function sendTurn(
   worktree: Worktree,
   model: HarnessModel,
   draft: string,
-  revision: string,
+  config: HarnessConfig,
   repos: readonly Repo[],
   executionHostId?: string
 ): Promise<void> {
@@ -148,7 +149,7 @@ export async function sendTurn(
     requestId: createNonSecureContextUuid(),
     workspace: root,
     modelId: model.id,
-    revision
+    revision: config.revision
   }
   const cancel = () => {
     store.getState().approval?.answer(false)
@@ -164,15 +165,18 @@ export async function sendTurn(
     const files = harnessFiles(worktree, root)
     const localWorkspace =
       files.target.kind === 'local' && !files.connectionId && !isWslUncPath(root)
-    const enabled = availableHarnessTools(model.tools, localWorkspace)
     const workflow = workflowContext(worktree, repos)
-    const entries = enabled.includes('read')
-      ? await readRuntimeDirectory(files, root, { followSymlinks: false })
-      : []
+    const read = availableHarnessTools(model, config.tools, { localWorkspace }).includes('read')
+    const entries = read ? await readRuntimeDirectory(files, root, { followSymlinks: false }) : []
     const svnWorkingCopy =
       !files.connectionId &&
       !isWslUncPath(root) &&
       entries.some((entry) => entry.name === '.svn' && entry.isDirectory && !entry.isSymlink)
+    const enabled = availableHarnessTools(model, config.tools, {
+      localWorkspace,
+      workflow,
+      svnWorkingCopy
+    })
     const context = {
       workflow,
       svnWorkingCopy,
@@ -236,11 +240,7 @@ export async function sendTurn(
           content = await executeTool(call, {
             root,
             files,
-            enabled: [
-              ...enabled,
-              ...(workflow?.tools ?? []),
-              ...(svnWorkingCopy ? ['svn' as const] : [])
-            ],
+            enabled,
             permissionMode: permission,
             onChange: (change) =>
               update((state) => ({

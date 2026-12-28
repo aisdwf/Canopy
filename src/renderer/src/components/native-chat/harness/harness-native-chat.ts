@@ -5,6 +5,7 @@ import type {
   HarnessModel,
   ThinkingMode
 } from '../../../../../shared/harness'
+import { resolveThinking } from '../../../../../shared/harness'
 import { thinkingChoices } from './thinking-choices'
 import { harnessPermissionModes, type HarnessPermissionMode } from './harness-tools'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -101,7 +102,6 @@ export function harnessOptions(
       label: item.displayName || item.model,
       description: item.displayName ? `${item.model} · ${item.baseUrl}` : item.baseUrl
     })) ?? []
-  const modes = thinkingChoices(t)
   const permissions = harnessPermissionModes
     .filter((mode) => allowedAgentPermission(mode) === mode)
     .map((value) => ({ value, label: nativeChatPermissionModeLabel(value, t) }))
@@ -110,10 +110,28 @@ export function harnessOptions(
     override: ThinkingMode | undefined,
     permission: HarnessPermissionMode
   ): SessionOptionDescriptor[] {
-    if (!selected) {
+    if (!choices.length) {
       return []
     }
-    return [
+    const modelOption: SessionOptionDescriptor = {
+      id: 'model',
+      label: t('myHarness.modelId', 'Model ID'),
+      category: 'model',
+      kind: {
+        type: 'select',
+        currentValue: selected?.id,
+        choices,
+        placeholder: t('myHarness.selectModel', 'Select a model')
+      },
+      valueSource: selected ? 'applied' : 'unknown',
+      transport: 'agent-session',
+      settable: !working
+    }
+    if (!selected) {
+      return [modelOption]
+    }
+    const modes = thinkingChoices(t, selected)
+    const options: SessionOptionDescriptor[] = [
       {
         id: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
         label: nativeChatPermissionPickerTitle(t),
@@ -127,29 +145,26 @@ export function harnessOptions(
         transport: 'agent-session',
         settable: !working
       },
-      {
-        id: 'model',
-        label: t('myHarness.modelId', 'Model ID'),
-        category: 'model',
-        kind: { type: 'select', currentValue: selected.id, choices },
-        valueSource: 'applied',
-        transport: 'agent-session',
-        settable: !working
-      },
-      {
+      modelOption
+    ]
+    if (modes.length > 1) {
+      options.push({
         id: 'thinking',
         label: t('myHarness.thinking', 'Thinking'),
-        category: 'model_config',
+        category: modes.some((mode) => mode.value.startsWith('effort:'))
+          ? 'thought_level'
+          : 'model_config',
         kind: {
           type: 'select',
-          currentValue: override ?? selected.thinking ?? 'default',
+          currentValue: resolveThinking(selected, override),
           choices: modes
         },
         valueSource: 'applied',
         transport: 'agent-session',
         settable: !working
-      }
-    ]
+      })
+    }
+    return options
   }
   const optionSnapshot = snapshot(model, thinking, permissionMode)
   return {
@@ -158,11 +173,11 @@ export function harnessOptions(
       getSnapshot: () => optionSnapshot,
       setOption: async (id, value) => {
         const state = store.getState()
-        if (state.running || state.rewinding || !model) {
+        if (state.running || state.rewinding) {
           return { snapshot: optionSnapshot }
         }
         const selected = config?.models.find((item) => item.id === value)
-        if (id === 'model' && selected && selected.id !== model.id) {
+        if (id === 'model' && selected && selected.id !== model?.id) {
           store.setState({
             modelId: selected.id,
             thinking: undefined,
@@ -171,6 +186,9 @@ export function harnessOptions(
           })
           return { snapshot: snapshot(selected, undefined, 'ask') }
         }
+        if (!model) {
+          return { snapshot: optionSnapshot }
+        }
         const choice = permissions.find((item) => item.value === value)
         if (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID && choice) {
           const permission = allowedAgentPermission(choice.value)
@@ -178,7 +196,7 @@ export function harnessOptions(
           store.setState({ modelId: model.id, permissionMode: permission, thinking: override })
           return { snapshot: snapshot(model, override, permission) }
         }
-        const mode = modes.find((item) => item.value === value)
+        const mode = thinkingChoices(t, model).find((item) => item.value === value)
         if (id === 'thinking' && mode) {
           const permission = state.modelId === model.id ? state.permissionMode : 'ask'
           store.setState({ modelId: model.id, thinking: mode.value, permissionMode: permission })

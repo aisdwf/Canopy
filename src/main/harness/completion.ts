@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema, unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   availableHarnessTools,
+  resolveThinking,
   type HarnessCall,
   type HarnessRequest,
   type HarnessCompletion,
@@ -202,9 +203,12 @@ export async function parseCompletion(
 }
 
 function thinkingParameters(request: HarnessRequest, model: Provider) {
-  const mode = request.thinking ?? model.thinking
-  if (!mode || mode === 'default') {
+  const mode = resolveThinking(model, request.thinking)
+  if (mode === 'default') {
     return {}
+  }
+  if (mode.startsWith('effort:')) {
+    return { reasoning_effort: mode.slice(7) }
   }
   const enabled = mode === 'think'
   switch (model.thinkingFormat) {
@@ -212,6 +216,7 @@ function thinkingParameters(request: HarnessRequest, model: Provider) {
       return { enable_thinking: enabled }
     case 'think':
       return { think: enabled }
+    case 'effort':
     case 'command':
       return {}
     case 'template':
@@ -223,16 +228,11 @@ function thinkingParameters(request: HarnessRequest, model: Provider) {
 export async function complete(
   request: HarnessRequest,
   model: Provider,
+  configuredTools: SessionTool[],
   signal: AbortSignal,
   onText: (part: string) => void
 ): Promise<HarnessCompletion> {
-  const available: SessionTool[] = [
-    ...availableHarnessTools(model.tools, request.localWorkspace),
-    ...(request.workflow?.tools ?? [])
-  ]
-  if (request.svnWorkingCopy && model.tools.includes('read')) {
-    available.push('svn')
-  }
+  const available = availableHarnessTools(model, configuredTools, request)
   const tools = request.finishWithResults ? [] : available.map(definition)
   const system = harnessSystemEntries(model, request, available)
   const content = system.map((entry) => entry.text).join('\n\n')

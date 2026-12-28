@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { thinkingModes } from '../../shared/harness'
+import { isThinkingMode, type ThinkingMode } from '../../shared/harness'
 import {
   deriveHarnessPreviewMessages,
   deriveHarnessSessionTitle,
@@ -56,7 +56,7 @@ const saveInputSchema = lazyZodSchema(() =>
     branch: z.string().optional(),
     modelId: z.string().optional(),
     modelName: z.string().optional(),
-    thinking: z.enum(thinkingModes).optional(),
+    thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
     permissionMode: z.enum(HARNESS_PERMISSION_MODES),
     messages: z.array(harnessMessageSchema)
   })
@@ -73,7 +73,7 @@ const storedSessionSchema = lazyZodSchema(() =>
     branch: z.string().optional(),
     modelId: z.string().optional(),
     modelName: z.string().optional(),
-    thinking: z.enum(thinkingModes).optional(),
+    thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
     permissionMode: z.enum(HARNESS_PERMISSION_MODES),
     createdAt: z.string(),
     updatedAt: z.string(),

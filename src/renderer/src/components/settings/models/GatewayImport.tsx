@@ -14,12 +14,16 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   harnessBaseUrl,
   type HarnessCatalog,
+  type HarnessCapabilities,
   type HarnessConfig,
   type HarnessGateway
 } from '../../../../../shared/harness'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
-function catalogError(result: Extract<HarnessCatalog, { error: string }>, t: Translate): string {
+export function catalogError(
+  result: Extract<HarnessCatalog, { error: string }>,
+  t: Translate
+): string {
   switch (result.error) {
     case 'invalidUrl':
       return t(
@@ -33,7 +37,7 @@ function catalogError(result: Extract<HarnessCatalog, { error: string }>, t: Tra
     case 'format':
       return t(
         'myHarness.format',
-        'Expected an OpenAI model list with data[].id. You can enter a model ID manually.'
+        'Expected a model list with data[].id. You can enter a model ID manually.'
       )
     case 'http':
       return result.status === 401 || result.status === 403
@@ -52,15 +56,17 @@ function catalogError(result: Extract<HarnessCatalog, { error: string }>, t: Tra
 export function GatewayImport({
   config,
   onAdd,
-  onCancel
+  onCancel,
+  onMagpie
 }: {
   config: HarnessConfig
   onAdd: (
     gateway: HarnessGateway,
     models: string[],
-    contextWindows?: Record<string, number>
+    capabilities?: Record<string, HarnessCapabilities>
   ) => void
   onCancel: () => void
+  onMagpie: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [gateway, setGateway] = useState<HarnessGateway>({ baseUrl: '' })
@@ -99,10 +105,13 @@ export function GatewayImport({
       title={t('myHarness.gateway', 'Add models from a gateway')}
       description={t(
         'myHarness.gatewayHint',
-        'Use the OpenAI-compatible base URL from Magpie or another gateway, including the API path (usually /v1). Finch fetches GET /models.'
+        'Connect local Magpie or enter a gateway URL including its API path (usually /v1).'
       )}
     >
       <fieldset disabled={loading} className="min-w-0 space-y-3 py-4 text-sm">
+        <Button size="sm" variant="outline" onClick={onMagpie}>
+          {t('myHarness.magpie', 'Connect local Magpie')}
+        </Button>
         {sources.length > 0 && (
           <Select
             value={gateway.keySourceId ?? 'new'}
@@ -238,7 +247,7 @@ export function GatewayImport({
                 onAdd(
                   gateway,
                   selected,
-                  catalog && 'models' in catalog ? catalog.contextWindows : undefined
+                  catalog && 'models' in catalog ? catalog.capabilities : undefined
                 )
               }
             >

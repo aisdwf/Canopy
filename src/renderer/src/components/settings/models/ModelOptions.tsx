@@ -1,4 +1,3 @@
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -7,12 +6,13 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import { harnessTools, thinkingFormats, type HarnessModel } from '../../../../../shared/harness'
+import { resolveThinking, thinkingFormats, type HarnessModel } from '../../../../../shared/harness'
 import { NumberField } from '../form-controls/SettingsFormControls'
 import { thinkingChoices } from '../../native-chat/harness/thinking-choices'
 
 const qwenProfileName = 'Qwen3.8-27B'
 const thinkingFormatLabels = {
+  effort: 'reasoning_effort',
   template: 'chat_template_kwargs.enable_thinking',
   parameter: 'enable_thinking',
   think: 'think',
@@ -27,6 +27,7 @@ export function ModelOptions({
   patch: (values: Partial<HarnessModel>) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const modes = thinkingChoices(t, model)
   return (
     <>
       <div>
@@ -79,78 +80,65 @@ export function ModelOptions({
             </SelectContent>
           </Select>
         </div>
+        {modes.length > 1 && (
+          <div className="space-y-1.5">
+            <span>{t('myHarness.thinking', 'Thinking')}</span>
+            <Select
+              value={resolveThinking(model)}
+              onValueChange={(thinking: NonNullable<HarnessModel['thinking']>) =>
+                patch({ thinking })
+              }
+            >
+              <SelectTrigger className="w-full" aria-label={t('myHarness.thinking', 'Thinking')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {modes.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+      {model.reasoningLevels === undefined && (
         <div className="space-y-1.5">
-          <span>{t('myHarness.thinking', 'Thinking')}</span>
+          <span>{t('myHarness.thinkingFormat', 'Thinking request format')}</span>
           <Select
-            value={model.thinking ?? 'default'}
-            onValueChange={(thinking: NonNullable<HarnessModel['thinking']>) => patch({ thinking })}
+            value={model.thinkingFormat ?? 'template'}
+            onValueChange={(thinkingFormat: NonNullable<HarnessModel['thinkingFormat']>) =>
+              patch({ thinkingFormat, thinking: undefined })
+            }
           >
-            <SelectTrigger className="w-full" aria-label={t('myHarness.thinking', 'Thinking')}>
+            <SelectTrigger
+              className="w-full"
+              aria-label={t('myHarness.thinkingFormat', 'Thinking request format')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {thinkingChoices(t).map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
+              {thinkingFormats.map((format) => (
+                <SelectItem key={format} value={format}>
+                  {thinkingFormatLabels[format]}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'myHarness.thinkingHint',
+              'Server default omits the thinking parameter. Use chat_template_kwargs for vLLM or SGLang. Slash commands require a compatible chat template.'
+            )}
+          </p>
         </div>
-      </div>
-      <div className="space-y-1.5">
-        <span>{t('myHarness.thinkingFormat', 'Thinking request format')}</span>
-        <Select
-          value={model.thinkingFormat ?? 'template'}
-          onValueChange={(thinkingFormat: NonNullable<HarnessModel['thinkingFormat']>) =>
-            patch({ thinkingFormat })
-          }
-        >
-          <SelectTrigger
-            className="w-full"
-            aria-label={t('myHarness.thinkingFormat', 'Thinking request format')}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {thinkingFormats.map((format) => (
-              <SelectItem key={format} value={format}>
-                {thinkingFormatLabels[format]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      )}
+      {model.toolCall === false && (
         <p className="text-settings-detail text-muted-foreground">
-          {t(
-            'myHarness.thinkingHint',
-            'Server default omits the thinking parameter. Use chat_template_kwargs for vLLM or SGLang. Slash commands require a compatible chat template.'
-          )}
+          {t('myHarness.noToolCall', 'The gateway reports that this model cannot call tools.')}
         </p>
-      </div>
-      <fieldset className="flex flex-wrap gap-4">
-        <legend className="mb-2">{t('myHarness.tools', 'Enabled tools')}</legend>
-        {harnessTools.map((tool) => (
-          <label key={tool} className="flex items-center gap-1.5 font-mono text-xs">
-            <Checkbox
-              checked={model.tools.includes(tool)}
-              onCheckedChange={(checked) =>
-                patch({
-                  tools: checked
-                    ? [...model.tools, tool]
-                    : model.tools.filter((name) => name !== tool)
-                })
-              }
-            />
-            {tool}
-          </label>
-        ))}
-      </fieldset>
-      <p className="text-settings-detail text-muted-foreground">
-        {t(
-          'myHarness.policy',
-          'Use the permissions menu in each chat to choose which actions require approval. The selected model receives tool results and, when read is enabled, project instructions from AGENTS.md or AGENT.md.'
-        )}
-      </p>
+      )}
     </>
   )
 }

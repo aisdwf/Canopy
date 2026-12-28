@@ -1,0 +1,114 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
+import { useTranslate } from '@/i18n/use-translate'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { harnessTools, workflowTools, type SessionTool } from '../../../../../shared/harness'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { useHarnessConfig } from './use-harness-config'
+
+export function ToolSettings(): React.JSX.Element {
+  const t = useTranslate()
+  const { saved, setSaved, error, setError } = useHarnessConfig()
+  const [draft, setDraft] = useState<SessionTool[]>()
+  const [saving, setSaving] = useState(false)
+  const tools = draft ?? saved?.tools ?? []
+  const legacy = saved?.models.filter((model) => model.tools)
+  async function save(): Promise<void> {
+    if (!saved || saving) {
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const models = saved.models.map(({ tools: _previous, ...model }) => model)
+      setSaved(await window.api.harness.save({ ...saved, models, tools }))
+      setDraft(undefined)
+      toast.success(t('myHarness.toolsSaved', 'Tool settings saved'))
+    } catch (reason) {
+      setError(errorMessage(reason))
+    } finally {
+      setSaving(false)
+    }
+  }
+  function toggle(tool: SessionTool): React.JSX.Element {
+    return (
+      <label key={tool} className="flex items-center gap-2 font-mono text-xs">
+        <Checkbox
+          checked={tools.includes(tool)}
+          onCheckedChange={(checked) =>
+            setDraft(checked ? [...tools, tool] : tools.filter((name) => name !== tool))
+          }
+        />
+        {tool}
+      </label>
+    )
+  }
+  return (
+    <fieldset disabled={saving} className="@container/settings-section min-w-0 space-y-4 text-sm">
+      {saved && (
+        <>
+          <SettingsGroup
+            title={t('myHarness.tools', 'Workspace tools')}
+            description={t(
+              'myHarness.policy',
+              'Use the permissions menu in each chat to choose which actions require approval. The selected model receives tool results and, when read is enabled, project instructions from AGENTS.md or AGENT.md.'
+            )}
+          >
+            <div className="flex flex-wrap gap-4 py-4">{harnessTools.map(toggle)}</div>
+          </SettingsGroup>
+          <SettingsGroup
+            title={t('myHarness.versionControl', 'Version control')}
+            description={t(
+              'myHarness.svnHint',
+              'SVN requires a local working copy and read access. Changes also require write access.'
+            )}
+          >
+            <div className="py-4">{toggle('svn')}</div>
+          </SettingsGroup>
+          <SettingsGroup
+            title={t('myHarness.workflowTools', 'Workflow tools')}
+            description={t(
+              'myHarness.workflowHint',
+              'Available when the workspace workflow enables the corresponding stage, issue or pull request action.'
+            )}
+          >
+            <div className="flex flex-wrap gap-4 py-4">{workflowTools.map(toggle)}</div>
+          </SettingsGroup>
+          {!!legacy?.length && (
+            <p className="text-settings-detail text-muted-foreground wrap-anywhere">
+              {t(
+                'myHarness.legacyTools',
+                'Saving will replace individual tool selections for {{models}}.',
+                { models: legacy.map((item) => item.displayName || item.model).join(', ') }
+              )}
+            </p>
+          )}
+          {(draft || !!legacy?.length) && (
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={() => void save()}>
+                {t('myHarness.saveTools', 'Apply to all models')}
+              </Button>
+              {draft && (
+                <Button size="sm" variant="ghost" onClick={() => setDraft(undefined)}>
+                  {t('myHarness.cancel', 'Cancel')}
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {!saved && !error && (
+        <DelayedLoadingStatus label={t('myHarness.toolsLoading', 'Loading tools…')} />
+      )}
+      {saving && <DelayedLoadingStatus label={t('myHarness.toolsSaving', 'Saving tools…')} />}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  )
+}

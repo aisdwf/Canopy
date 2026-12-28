@@ -2,6 +2,7 @@ import { AGENT_NAME, APP_NAME } from '../../shared/app-lifecycle/identity/app-id
 import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   usesQwen38,
+  resolveThinking,
   type HarnessModel,
   type HarnessRequest,
   type SessionTool
@@ -115,12 +116,12 @@ export function requestEntries(
 
 export function harnessTurnMessages(
   request: HarnessRequest,
-  model: Pick<HarnessModel, 'thinkingFormat' | 'thinking'>
+  model: Pick<HarnessModel, 'thinkingFormat' | 'thinking' | 'reasoningLevels'>
 ): HarnessRequest['messages'] {
   const stage = request.workflow?.stage
-  const mode = request.thinking ?? model.thinking
+  const mode = resolveThinking(model, request.thinking)
   const command =
-    model.thinkingFormat === 'command' && mode && mode !== 'default'
+    model.thinkingFormat === 'command' && (mode === 'think' || mode === 'nothink')
       ? mode === 'think'
         ? '/think'
         : '/no_think'

@@ -14,7 +14,11 @@ import {
   harnessProfiles,
   harnessTools,
   thinkingFormats,
-  thinkingModes,
+  isThinkingMode,
+  reasoningLevelPattern,
+  sessionTools,
+  workflowTools,
+  type ThinkingMode,
   type HarnessConfig,
   type HarnessInput
 } from '../../shared/harness'
@@ -28,6 +32,7 @@ const store = createEncryptedApiKeyFileStore({
 const schema = lazyZodSchema(() =>
   z.object({
     revision: z.string(),
+    tools: z.array(z.enum(sessionTools)).optional(),
     models: z.array(
       z.object({
         id: z.uuid(),
@@ -37,17 +42,38 @@ const schema = lazyZodSchema(() =>
         maxTokens: z.number().int().positive().optional(),
         contextWindow: z.number().int().positive().optional(),
         profile: z.enum(harnessProfiles).optional(),
-        thinking: z.enum(thinkingModes).optional(),
+        thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
+        reasoningLevels: z.array(z.string().regex(reasoningLevelPattern)).optional(),
+        toolCall: z.boolean().optional(),
         thinkingFormat: z.enum(thinkingFormats).optional(),
         baseUrl: z.string().trim(),
         apiKey: z.string().trim().optional(),
-        tools: z.array(z.enum(harnessTools))
+        tools: z.array(z.enum(harnessTools)).optional()
       })
     )
   })
 )
 type Stored = z.infer<typeof schema>
 export type Provider = Stored['models'][number]
+
+export function withToolSettings(config: Stored): Stored & Pick<HarnessConfig, 'tools'> {
+  if (config.tools) {
+    return { ...config, tools: config.tools }
+  }
+  // Preserve differing legacy permissions until the user applies a shared tool selection.
+  const common = harnessTools.filter((name) =>
+    config.models.length
+      ? config.models.every((model) => model.tools?.includes(name))
+      : name !== 'shell'
+  )
+  const models = config.models.map(({ tools, ...model }) => {
+    if (!tools) {
+      throw new Error('Missing model tool settings')
+    }
+    return tools.every((name) => common.includes(name)) ? model : { ...model, tools }
+  })
+  return { ...config, models, tools: [...common, 'svn', ...workflowTools] }
+}
 
 export function endpoint(baseUrl: string): string {
   const base = harnessBaseUrl(baseUrl)
@@ -104,7 +130,8 @@ export async function readConfig(): Promise<Stored> {
   return raw ? schema.parse(JSON.parse(raw)) : { revision: '', models: [] }
 }
 
-export function summary(config: Stored): HarnessConfig {
+export function summary(stored: Stored): HarnessConfig {
+  const config = withToolSettings(stored)
   return {
     ...config,
     models: config.models.map(({ apiKey, ...model }) => ({ ...model, hasKey: Boolean(apiKey) }))
@@ -119,7 +146,7 @@ export async function saveConfig(input: HarnessInput): Promise<HarnessConfig> {
   saving = true
   try {
     const previous = await readConfig()
-    const next = schema.parse(input)
+    const next = withToolSettings(schema.parse(input))
     if (previous.revision !== next.revision) {
       throw new Error(`Settings changed. Reopen ${AGENT_NAME} settings.`)
     }
@@ -134,6 +161,9 @@ export async function saveConfig(input: HarnessInput): Promise<HarnessConfig> {
         model.apiKey = savedGatewayKey(previous, sourceId, model.baseUrl)
       } else if (model.apiKey === undefined && old && endpoint(old.baseUrl) === target) {
         model.apiKey = old.apiKey
+      }
+      if (old && (old.model !== model.model || endpoint(old.baseUrl) !== target)) {
+        model.id = randomUUID()
       }
       if (model.apiKey && !getSecretStore().isEncryptionAvailable()) {
         throw new Error('System encryption is unavailable. Cannot save API key.')

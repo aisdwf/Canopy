@@ -40,6 +40,7 @@ const primaryPages = new Set([
   'plugins',
   'bots',
   'models',
+  'finch-tools',
   'chat-voice',
   'orchestration',
   'browser-computer-use',

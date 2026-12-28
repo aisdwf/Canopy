@@ -11,7 +11,15 @@ import { getShortcutsPaneSearchEntries } from '@/components/settings/shortcuts/s
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { Bell, Boxes, Keyboard, MessageSquare, Palette, TextCursorInput } from 'lucide-react'
+import {
+  Bell,
+  Boxes,
+  Keyboard,
+  MessageSquare,
+  Palette,
+  TextCursorInput,
+  Wrench
+} from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildInterfaceSettingsSections(
@@ -61,7 +69,7 @@ export function buildInterfaceSettingsSections(
             title: t('myHarness.models', 'Finch models'),
             description: t(
               'myHarness.protocol',
-              'OpenAI-compatible Chat Completions. The first model is used for new chats.'
+              'Connect a gateway to import models. New chats use the first model.'
             ),
             icon: Boxes,
             searchKeywords: [
@@ -69,13 +77,23 @@ export function buildInterfaceSettingsSections(
               'OpenAI',
               'Magpie',
               'gateway',
-              'tools',
               '模型',
               '网关',
-              '工具',
               'thinking',
               '思考'
             ],
+            searchEntries: [],
+            group: 'interface'
+          },
+          {
+            id: 'finch-tools',
+            title: t('myHarness.toolSettings', 'Finch tools'),
+            description: t(
+              'myHarness.toolScope',
+              'Choose which tools Finch can use across models. Workspace permissions still apply.'
+            ),
+            icon: Wrench,
+            searchKeywords: ['tools', 'workflow', 'shell', 'svn', 'issue', 'PR', '工具', '工作流'],
             searchEntries: [],
             group: 'interface'
           }

@@ -105,7 +105,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
       window.removeEventListener('focus', refresh)
     }
   }, [isVisible, settingsOpen, store])
-  const model = config?.models.find((item) => item.id === modelId) ?? config?.models[0]
+  const model = modelId ? config?.models.find((item) => item.id === modelId) : config?.models[0]
+  const needsSelection = !model && Boolean(config?.models.length)
   const working = Boolean(running)
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const { messageListRef, revealLatest } = useNativeChatRevealLatest()
@@ -193,7 +194,9 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     runtime: target.kind === 'environment' ? 'remote' : 'local',
     runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
     sendBlockedReason: !model
-      ? t('myHarness.add', 'Add model')
+      ? needsSelection
+        ? t('myHarness.selectModel', 'Select a model')
+        : t('myHarness.add', 'Add model')
       : !root
         ? t('myHarness.workspace', 'Select a workspace')
         : undefined,
@@ -226,7 +229,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         workspace,
         model,
         text,
-        config.revision,
+        config,
         repos,
         tabExecutionHostId
       )
@@ -237,7 +240,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   }
   const stop = () => running?.abort()
   const addModel =
-    config && !model ? (
+    config && !config.models.length ? (
       <Button variant="outline" size="sm" onClick={openModelSettings}>
         {t('myHarness.add', 'Add model')}
       </Button>

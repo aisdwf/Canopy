@@ -1,10 +1,15 @@
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { IpcMainInvokeEvent } from 'electron'
-import type { HarnessApi, HarnessInput, HarnessRequest } from '../../shared/harness'
+import {
+  availableHarnessTools,
+  type HarnessApi,
+  type HarnessInput,
+  type HarnessRequest
+} from '../../shared/harness'
 import type { HarnessSessionSaveInput } from '../../shared/harness-history'
 import { isFullTrustWindowSender } from '../window/app-window-registry'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-group'
-import { readConfig, saveConfig, summary } from './config'
+import { readConfig, saveConfig, summary, withToolSettings } from './config'
 import { listModels } from './model-catalog'
 import { complete } from './completion'
 import {
@@ -31,7 +36,7 @@ async function run(
   sender.once('destroyed', abort)
   sender.once('render-process-gone', abort)
   try {
-    const config = await readConfig()
+    const config = withToolSettings(await readConfig())
     const model = config.models.find((item) => item.id === request.modelId)
     if (!model || config.revision !== request.revision) {
       throw new Error(`${AGENT_NAME} settings changed. Reopen the chat.`)
@@ -39,7 +44,7 @@ async function run(
     const signal = controller.signal
     signal.throwIfAborted()
     if ('command' in request) {
-      if (!model.tools.includes('shell')) {
+      if (!availableHarnessTools(model, config.tools, { localWorkspace: true }).includes('shell')) {
         throw new Error('Shell is disabled')
       }
       const { execFileCapture } =
@@ -63,7 +68,7 @@ async function run(
       )
       return ['Exit 0', result.stdout, result.stderr].filter(Boolean).join('\n')
     }
-    return await complete(request, model, signal, (part) => {
+    return await complete(request, model, config.tools, signal, (part) => {
       if (!signal.aborted) {
         sender.send('harness:text', request.requestId, part)
       }
