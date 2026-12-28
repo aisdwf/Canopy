@@ -137,6 +137,7 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
+          responseTiming={message.responseTiming}
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           className={cn(

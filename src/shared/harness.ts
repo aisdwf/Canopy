@@ -1,3 +1,5 @@
+import type { AgentSessionRequestSnapshot } from './agent-session/conversation-context/agent-session-context-usage'
+
 export const harnessTools = ['ls', 'find', 'grep', 'read', 'write', 'edit', 'shell'] as const
 export type HarnessTool = (typeof harnessTools)[number]
 
@@ -47,6 +49,7 @@ export type HarnessModel = {
   displayName?: string
   temperature?: number
   maxTokens?: number
+  contextWindow?: number
   profile?: (typeof harnessProfiles)[number]
   thinking?: ThinkingMode
   thinkingFormat?: (typeof thinkingFormats)[number]
@@ -58,7 +61,7 @@ export type HarnessModel = {
 export type HarnessConfig = { revision: string; models: HarnessModel[] }
 export type HarnessGateway = { baseUrl: string; apiKey?: string; keySourceId?: string }
 export type HarnessCatalog =
-  | { models: string[] }
+  | { models: string[]; contextWindows?: Record<string, number> }
   | {
       error: 'invalidUrl' | 'credentials' | 'network' | 'format' | 'timeout' | 'http'
       status?: number
@@ -90,6 +93,8 @@ export type HarnessCall = {
   function: { name: string; arguments: string }
 }
 export type HarnessReply = { role: 'assistant'; content: string | null; tool_calls?: HarnessCall[] }
+export type HarnessSnapshot = AgentSessionRequestSnapshot & { windowTokens?: number }
+export type HarnessCompletion = HarnessReply & { snapshot: HarnessSnapshot }
 export type HarnessMessage =
   | { role: 'user'; content: string }
   | HarnessReply
@@ -114,7 +119,7 @@ export type HarnessApi = {
   load: () => Promise<HarnessConfig>
   listModels: (gateway: HarnessGateway & { revision: string }) => Promise<HarnessCatalog>
   save: (input: HarnessInput) => Promise<HarnessConfig>
-  complete: (request: HarnessRequest) => Promise<HarnessReply>
+  complete: (request: HarnessRequest) => Promise<HarnessCompletion>
   shell: (
     request: Pick<HarnessRequest, 'modelId' | 'revision' | 'requestId' | 'workspace'> & {
       command: string

@@ -37,7 +37,11 @@ function ModelReadout({ data }: { data: ContextInspection }) {
   const metrics = [
     [
       t('myHarness.context', 'Context usage'),
-      usage ? `${usage.estimated ? '≈' : ''}${usage.percentage}%` : '—'
+      usage
+        ? `${usage.estimated ? '≈' : ''}${usage.percentage}%`
+        : data.inputTokens != null
+          ? `${formatContextTokenCount(data.inputTokens)} tokens`
+          : '—'
     ],
     [t('myHarness.speed', 'Generation speed'), speed === null ? '—' : `${speed.toFixed(1)} TPS`],
     [t('myHarness.cache', 'Cache hit rate'), cache === null ? '—' : `${cache.toFixed(1)}%`]
@@ -52,6 +56,14 @@ function ModelReadout({ data }: { data: ContextInspection }) {
           </div>
         ))}
       </dl>
+      {!usage && data.source === 'request' && data.entries.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'myHarness.missingWindow',
+            'Set the context window in model settings to see the percentage.'
+          )}
+        </p>
+      )}
       {context && (
         <Progress
           className="h-1.5"

@@ -274,6 +274,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   provider?: string
   /** On assistant responses whose accounting reflects the prompt the model read. */
   usage?: AgentSessionTokenUsage
+  responseTiming?: { elapsedMs: number; tokensPerSecond: number | null }
   /** Explicit turn key overrides differing ids for turn deduplication. */
   turnId?: string
   /** Provider conversation-tree predecessor id; older hosts omit it. */

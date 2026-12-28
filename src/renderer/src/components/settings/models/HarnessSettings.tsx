@@ -78,7 +78,11 @@ export function HarnessSettings(): React.JSX.Element {
       setSaving(false)
     }
   }
-  function add(gateway: HarnessGateway, names: string[]): void {
+  function add(
+    gateway: HarnessGateway,
+    names: string[],
+    contextWindows?: Record<string, number>
+  ): void {
     if (!saved) {
       return
     }
@@ -86,6 +90,8 @@ export function HarnessSettings(): React.JSX.Element {
       ...gateway,
       id: createNonSecureContextUuid(),
       model: name,
+      contextWindow:
+        contextWindows && Object.hasOwn(contextWindows, name) ? contextWindows[name] : undefined,
       hasKey: Boolean(gateway.keySourceId),
       tools: harnessTools.filter((tool) => tool !== 'shell')
     }))
@@ -195,6 +201,7 @@ export function HarnessSettings(): React.JSX.Element {
                       onChange={(e) =>
                         patch({
                           baseUrl: e.target.value,
+                          contextWindow: undefined,
                           hasKey: false,
                           apiKey: '',
                           keySourceId: undefined
@@ -216,7 +223,7 @@ export function HarnessSettings(): React.JSX.Element {
                       <Input
                         variant="code"
                         value={model.model}
-                        onChange={(e) => patch({ model: e.target.value })}
+                        onChange={(e) => patch({ model: e.target.value, contextWindow: undefined })}
                       />
                     </label>
                     <label className="space-y-1.5">

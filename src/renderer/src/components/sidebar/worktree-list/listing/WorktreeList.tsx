@@ -28,6 +28,7 @@ import {
   isProjectSectionGroupKey
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
+import { groupWorktreeDirectories } from './worktree-directories'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { WorktreeListProps } from './WorktreeListGate'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
@@ -190,7 +191,7 @@ const WorktreeList = React.memo(function WorktreeList({
     [rowModel.occurrencePlan]
   )
   const effectiveCollapsedGroups = rowModel.effectiveCollapsedGroups
-  const { markedSectionRows, projectCollapseKeys } = useMarkedSidebarRows(rowModel, {
+  const { markedSectionRows: windowRows, projectCollapseKeys } = useMarkedSidebarRows(rowModel, {
     visibleWorktrees,
     groupBy,
     repoMap,
@@ -199,6 +200,13 @@ const WorktreeList = React.memo(function WorktreeList({
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     projectWindowScope
   })
+  const markedSectionRows = useMemo(
+    () =>
+      groupBy === 'repo' && settings
+        ? groupWorktreeDirectories(windowRows, repoMap, settings, effectiveCollapsedGroups)
+        : windowRows,
+    [groupBy, settings, windowRows, repoMap, effectiveCollapsedGroups]
+  )
   const projectSectionCount = useMemo(
     () =>
       new Set([

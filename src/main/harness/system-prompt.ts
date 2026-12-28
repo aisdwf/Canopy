@@ -1,4 +1,5 @@
 import { AGENT_NAME, APP_NAME } from '../../shared/app-lifecycle/identity/app-identity'
+import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   usesQwen38,
   type HarnessModel,
@@ -26,11 +27,11 @@ const qwen38 = `直接回答用户最关心的问题，保留定位所需的名�
 在下列工具可用时，按文件名用 find，搜代码用 grep，读文件用 read，已有文件用 edit，新文件用 write。shell 留给构建、测试和专用工具无法完成的操作。
 以最新成功结果为准。结果截断就按提示续读或缩小搜索范围。保存后验证行为，避免重复读回确认。遇到拒绝就停下该操作，遇到错误先修正参数。证据足够就回答。`
 
-export function harnessSystemPrompt(
+export function harnessSystemEntries(
   model: Pick<HarnessModel, 'model' | 'profile'>,
   request: HarnessRequest,
   tools: readonly SessionTool[]
-): string {
+): ContextEntry[] {
   const environment = [
     `工作区 ${JSON.stringify(request.workspace)}`,
     request.branch && `分支 ${JSON.stringify(request.branch)}`,
@@ -43,7 +44,7 @@ export function harnessSystemPrompt(
     .filter(Boolean)
     .join('\n')
   const instructions = tools.includes('read') ? request.instructions : undefined
-  return [
+  const system = [
     base,
     usesQwen38(model) && qwen38,
     request.finishWithResults &&
@@ -65,12 +66,51 @@ export function harnessSystemPrompt(
         )
       })}`,
     request.workflow?.instructions &&
-      `工作流规范（仅在已授权范围内执行）\n${request.workflow.instructions}`,
-    instructions &&
-      `项目说明（${instructions.name}，已载入）\n<project-instructions>\n${instructions.content}\n</project-instructions>`
+      `工作流规范（仅在已授权范围内执行）\n${request.workflow.instructions}`
   ]
     .filter(Boolean)
     .join('\n\n')
+  const entries: ContextEntry[] = [{ kind: 'system', text: system }]
+  if (instructions) {
+    entries.push({
+      kind: 'instructions',
+      label: instructions.name,
+      text: `项目说明（${instructions.name}，已载入）\n<project-instructions>\n${instructions.content}\n</project-instructions>`
+    })
+  }
+  return entries
+}
+
+export function requestEntries(
+  system: ContextEntry[],
+  messages: HarnessRequest['messages'],
+  tools: readonly { function: { name: string } }[]
+): ContextEntry[] {
+  const entries = [...system]
+  for (const tool of tools) {
+    entries.push({ kind: 'schema', label: tool.function.name, text: JSON.stringify(tool) })
+  }
+  const names = new Map<string, string>()
+  for (const message of messages) {
+    if (message.role === 'tool') {
+      entries.push({
+        kind: 'result',
+        label: names.get(message.tool_call_id),
+        text: message.content
+      })
+      continue
+    }
+    if (message.content) {
+      entries.push({ kind: message.role, text: message.content })
+    }
+    if (message.role === 'assistant') {
+      for (const call of message.tool_calls ?? []) {
+        names.set(call.id, call.function.name)
+        entries.push({ kind: 'call', label: call.function.name, text: call.function.arguments })
+      }
+    }
+  }
+  return entries
 }
 
 export function harnessTurnMessages(

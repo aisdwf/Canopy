@@ -3,6 +3,7 @@ import {
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
 import { estimateRenderRowSize } from './virtual-rows'
+import { isWorktreeDirectory } from '../listing/worktree-directories'
 import type { RenderRow } from '../listing/render-row'
 import { getHeaderDragRepo } from '../../../../../../shared/sidebar-list/row-types'
 
@@ -23,7 +24,7 @@ function getEstimatedRenderRowStarts(
 function findNextHeaderRenderRowIndex(rows: readonly RenderRow[], startIndex: number): number {
   for (let index = startIndex; index < rows.length; index++) {
     const row = rows[index]
-    if (row?.type === 'header' || row?.type === 'host-header') {
+    if ((row?.type === 'header' && !isWorktreeDirectory(row.key)) || row?.type === 'host-header') {
       return index
     }
   }
@@ -60,7 +61,7 @@ export function getProjectGroupHeaderSectionEndByGroupId(args: {
   const pendingGroups: { groupId: string; depth: number }[] = []
   for (let index = 0; index < args.rows.length; index++) {
     const row = args.rows[index]
-    if (row.type !== 'header' && row.type !== 'host-header') {
+    if (row.type !== 'host-header' && (row.type !== 'header' || isWorktreeDirectory(row.key))) {
       continue
     }
     const depth =
@@ -92,6 +93,9 @@ export function getRootProjectHeaderSectionEndByKey(
   const ends = new Map<string, number>()
   let pendingKey: string | undefined
   for (const [index, row] of rows.entries()) {
+    if (row.type === 'header' && isWorktreeDirectory(row.key)) {
+      continue
+    }
     const key = row.type === 'header' ? getRootProjectHeaderKey(row) : undefined
     const closesSection =
       key || row.type === 'host-header' || (row.type === 'header' && !row.repo && !row.projectGroup)

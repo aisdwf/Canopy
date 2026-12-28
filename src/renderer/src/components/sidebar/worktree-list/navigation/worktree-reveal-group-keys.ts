@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { worktreeDirectory } from '../listing/worktree-directories'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -34,6 +35,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   hostScopedGroups: boolean
   collapsedGroups: ReadonlySet<string>
   groupBy: WorktreeGroupBy
+  settings?: AppState['settings']
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   prCache: AppState['prCache'] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -77,10 +79,19 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
     return []
   }
   const keys = [`host:${hostId}`]
-  let ancestor = occurrence.parent
-  while (ancestor) {
-    keys.push(getWorktreeLineageGroupKey(ancestor.row))
-    ancestor = ancestor.parent
+  let root = occurrence
+  while (root.parent) {
+    root = root.parent
+    keys.push(getWorktreeLineageGroupKey(root.row))
+  }
+  if (args.groupBy === 'repo' && args.settings && root.placement === 'natural') {
+    const worktree =
+      args.worktrees.find((item) => item.id === root.row.id && item.hostId === root.row.hostId) ??
+      root.row
+    const directory = worktreeDirectory(worktree, args.repoMap.get(worktree.repoId), args.settings)
+    if (directory) {
+      keys.push(directory.key)
+    }
   }
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {

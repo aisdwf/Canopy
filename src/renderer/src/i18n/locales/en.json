@@ -72,6 +72,8 @@
     "displayName": "Display name (optional)",
     "temperature": "Temperature (0–2)",
     "maxTokens": "Max output tokens (max_tokens)",
+    "contextWindow": "Context window (tokens)",
+    "missingWindow": "Set the context window in model settings to see the percentage.",
     "removeAll": "Saving removes the last model.",
     "protocol": "OpenAI-compatible Chat Completions. The first model is used for new chats.",
     "modelId": "Model ID",

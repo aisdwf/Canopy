@@ -28,6 +28,8 @@ import {
 } from '../messages/actions/NativeChatRewindDialog'
 import type { NativeChatRewindSurface } from '../messages/actions/use-native-chat-rewind-host'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
+import { SessionContextInspector } from '../usage/SessionContextInspector'
+import { groupContextEntries } from '../../../../../shared/native-chat/context-inspection'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../NativeChatSurface'
@@ -36,6 +38,9 @@ import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { createHarnessSession, harnessFiles, sendTurn, type SessionStore } from './harness-session'
 import { restoreHarnessChanges } from './harness-rewind'
 import { harnessTranscript, harnessOptions } from './harness-native-chat'
+
+const emptyRequest = { entries: [] }
+const emptyJournal = [] as const
 
 async function runRewind(store: SessionStore, rewind: () => Promise<void>): Promise<void> {
   store.setState({ rewinding: true })
@@ -70,6 +75,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     thinking,
     permissionMode,
     messages,
+    snapshot,
+    timings,
     partial,
     running,
     approval,
@@ -174,6 +181,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
           }
           store.setState({
             messages: state.messages.slice(0, index),
+            timings: state.timings.slice(0, index),
+            snapshot: undefined,
             changes: state.changes.filter((change) => change.turn < index),
             epoch: state.epoch + 1,
             returnedPrompt: prompt.content,
@@ -217,9 +226,24 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     menu: { actions: props.contextMenuActions, rewind }
   })
   const session = useMemo(
-    () => harnessTranscript(sessionId, messages, partial, working),
-    [sessionId, messages, partial, working]
+    () => harnessTranscript(sessionId, messages, partial, working, timings),
+    [sessionId, messages, partial, working, timings]
   )
+  const request = model?.id === modelId ? snapshot : undefined
+  const windowTokens = model?.contextWindow ?? request?.windowTokens
+  const contextUsage = useMemo(() => {
+    if (!request || !windowTokens) {
+      return null
+    }
+    const usedTokens = request.inputTokens ?? groupContextEntries(request.entries).total
+    return {
+      usedTokens,
+      windowTokens,
+      percentage: Math.round((usedTokens / windowTokens) * 1000) / 10,
+      estimated: request.inputTokens == null,
+      categories: []
+    }
+  }, [request, windowTokens])
   const options = useMemo(
     () =>
       harnessOptions(
@@ -235,6 +259,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   )
   const transport: NativeChatStructuredComposerTransport = {
     ...options,
+    contextUsage,
     sessionId,
     worktreeId: tab?.worktreeId,
     runtime: target.kind === 'environment' ? 'remote' : 'local',
@@ -322,30 +347,39 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
           hidden={Boolean(approval)}
           className="contents"
         >
-          <NativeChatComposer
-            ref={approval ? undefined : composerRef}
-            inputOwnedByCard={Boolean(approval)}
-            terminalTabId={tabId}
-            paneKey={chatPaneKey(sessionId)}
-            targetPtyId={null}
-            agent={agent}
-            structuredTransport={transport}
-            isWorking={working}
-            onStop={stop}
-            notices={
-              error
-                ? [
-                    {
-                      key: 'harness',
-                      kind: 'error',
-                      text: error === 'stopped' ? t('myHarness.stopped', 'Stopped') : error,
-                      onDismiss: () => store.setState({ error: '' })
-                    }
-                  ]
-                : []
-            }
-            recallSource={{ messages: session.messages, commands: [] }}
-          />
+          <SessionContextInspector
+            sessionKey={JSON.stringify([sessionId, epoch, model?.id])}
+            visible={isVisible && !approval}
+            rows={emptyJournal}
+            floor={0}
+            usage={contextUsage}
+            request={request ?? emptyRequest}
+          >
+            <NativeChatComposer
+              ref={approval ? undefined : composerRef}
+              inputOwnedByCard={Boolean(approval)}
+              terminalTabId={tabId}
+              paneKey={chatPaneKey(sessionId)}
+              targetPtyId={null}
+              agent={agent}
+              structuredTransport={transport}
+              isWorking={working}
+              onStop={stop}
+              notices={
+                error
+                  ? [
+                      {
+                        key: 'harness',
+                        kind: 'error',
+                        text: error === 'stopped' ? t('myHarness.stopped', 'Stopped') : error,
+                        onDismiss: () => store.setState({ error: '' })
+                      }
+                    ]
+                  : []
+              }
+              recallSource={{ messages: session.messages, commands: [] }}
+            />
+          </SessionContextInspector>
         </div>
       </NativeChatDock>
       <NativeChatRewindDialogHost controller={dialog} />

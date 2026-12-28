@@ -55,7 +55,11 @@ export function GatewayImport({
   onCancel
 }: {
   config: HarnessConfig
-  onAdd: (gateway: HarnessGateway, models: string[]) => void
+  onAdd: (
+    gateway: HarnessGateway,
+    models: string[],
+    contextWindows?: Record<string, number>
+  ) => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -227,7 +231,17 @@ export function GatewayImport({
                 </p>
               )}
             </div>
-            <Button size="sm" disabled={!selected.length} onClick={() => onAdd(gateway, selected)}>
+            <Button
+              size="sm"
+              disabled={!selected.length}
+              onClick={() =>
+                onAdd(
+                  gateway,
+                  selected,
+                  catalog && 'models' in catalog ? catalog.contextWindows : undefined
+                )
+              }
+            >
               {t('myHarness.import', 'Import and save ({{total}})', { total: selected.length })}
             </Button>
           </>

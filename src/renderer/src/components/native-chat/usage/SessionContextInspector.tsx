@@ -1,5 +1,5 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from 'react'
-import { ChartPie } from 'lucide-react'
+import { CircleDashed } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -20,7 +20,7 @@ export function ContextDetailsButton({ onClick }: { onClick: () => void }) {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
-          <ChartPie />
+          <CircleDashed />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>

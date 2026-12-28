@@ -9,12 +9,15 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { inferenceMetrics } from '../../../../../shared/native-chat/context-inspection'
 import {
   availableHarnessTools,
   usesQwen38,
   type HarnessCall,
   type HarnessMessage,
   type HarnessModel,
+  type HarnessSnapshot,
   type ThinkingMode
 } from '../../../../../shared/harness'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -35,6 +38,8 @@ type Session = {
   returnedPrompt?: string
   epoch: number
   messages: HarnessMessage[]
+  snapshot?: HarnessSnapshot
+  timings: NativeChatMessage['responseTiming'][]
   partial: string
   error: string
   running?: AbortController
@@ -46,6 +51,7 @@ export function createHarnessSession() {
   return createStore<Session>(() => ({
     permissionMode: 'ask',
     messages: [],
+    timings: [],
     changes: [],
     epoch: 0,
     partial: '',
@@ -99,6 +105,7 @@ export async function sendTurn(
 ): Promise<void> {
   const {
     messages: prior,
+    snapshot: lastSnapshot,
     running,
     rewinding,
     modelId,
@@ -110,6 +117,7 @@ export async function sendTurn(
     return
   }
   const controller = new AbortController()
+  const startedAt = performance.now()
   const { signal } = controller
   let messages: HarnessMessage[] = [...prior, { role: 'user', content: draft.trim() }]
   const update = store.setState
@@ -118,6 +126,7 @@ export async function sendTurn(
   update({
     messages,
     modelId: model.id,
+    snapshot: modelId === model.id ? lastSnapshot : undefined,
     thinking: override,
     permissionMode: permission,
     partial: '',
@@ -169,16 +178,27 @@ export async function sendTurn(
     while (true) {
       signal.throwIfAborted()
       const finishWithResults = repeatedRounds >= 2
-      const reply = await api.complete({ ...request, ...context, messages, finishWithResults })
+      const { snapshot, ...reply } = await api.complete({
+        ...request,
+        ...context,
+        messages,
+        finishWithResults
+      })
       signal.throwIfAborted()
       if (finishWithResults && reply.tool_calls?.length) {
         throw new Error('Model repeated lookups after tools were disabled')
       }
       messages = [...messages, reply]
-      update({ messages, partial: '' })
       if (!reply.tool_calls?.length) {
+        const timings = store.getState().timings.slice()
+        timings[messages.length - 1] = {
+          elapsedMs: performance.now() - startedAt,
+          tokensPerSecond: inferenceMetrics(snapshot).speed
+        }
+        update({ messages, timings, snapshot, partial: '' })
         return
       }
+      update({ messages, snapshot, partial: '' })
       let onlyRepeats = true
       for (const call of reply.tool_calls) {
         const key = lookups && lookupKey(call)

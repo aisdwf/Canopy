@@ -35,6 +35,7 @@ const schema = lazyZodSchema(() =>
         displayName: z.string().trim().optional(),
         temperature: z.number().min(0).max(2).optional(),
         maxTokens: z.number().int().positive().optional(),
+        contextWindow: z.number().int().positive().optional(),
         profile: z.enum(harnessProfiles).optional(),
         thinking: z.enum(thinkingModes).optional(),
         thinkingFormat: z.enum(thinkingFormats).optional(),

@@ -72,6 +72,8 @@
     "displayName": "显示名称（可选）",
     "temperature": "温度（0–2）",
     "maxTokens": "最大输出 Token 数（max_tokens）",
+    "contextWindow": "上下文窗口（Token 数）",
+    "missingWindow": "在模型设置中填写上下文窗口大小，即可查看占用比例。",
     "removeAll": "保存后将移除最后一个模型。",
     "protocol": "支持 OpenAI 兼容的 Chat Completions 接口。新会话默认使用第一个模型。",
     "modelId": "模型 ID",

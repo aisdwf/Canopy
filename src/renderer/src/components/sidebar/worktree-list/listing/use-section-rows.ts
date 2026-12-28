@@ -210,6 +210,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({
+    settings: args.settings,
     occurrencePlan: rowPlan.occurrencePlan,
     hostScopedGroups,
     collapsedGroups: args.effectiveCollapsedGroups,

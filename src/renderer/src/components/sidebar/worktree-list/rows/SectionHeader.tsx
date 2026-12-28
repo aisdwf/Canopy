@@ -32,6 +32,7 @@ import {
 import { RepoHeaderMenuScope } from './repo-header-project-actions'
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
+import { isWorktreeDirectory } from '../listing/worktree-directories'
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
@@ -74,11 +75,13 @@ export function renderWorktreeSectionHeaderRow(
       ? getWorkspaceStatusFromGroupKey(row.key, ctx.workspaceStatuses)
       : null
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
+  const isDirectory = isWorktreeDirectory(row.key)
   // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
   const sectionPaddingLeft = isPinnedHeader
     ? PINNED_SECTION_HEADER_PADDING_LEFT
     : WORKTREE_SECTION_HEADER_PADDING_LEFT
-  const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
+  const headerTitleTone =
+    isPinnedHeader || isDirectory ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
@@ -99,7 +102,8 @@ export function renderWorktreeSectionHeaderRow(
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
     toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
   // Why: repo/project/status/pinned/other-windows share compact section chrome; flat "All" stays a simple label.
-  const showHeaderCollapseAffordance = canCollapseSectionHeader(row, headerWorkspaceStatus !== null)
+  const showHeaderCollapseAffordance =
+    isDirectory || canCollapseSectionHeader(row, headerWorkspaceStatus !== null)
   const collapseAffordance = showHeaderCollapseAffordance ? (
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
@@ -168,7 +172,7 @@ export function renderWorktreeSectionHeaderRow(
             style={{
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
               paddingLeft:
-                isRepoHeader || isProjectGroupHeader
+                isRepoHeader || isProjectGroupHeader || isDirectory
                   ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
                   : sectionPaddingLeft
             }}
@@ -219,7 +223,9 @@ export function renderWorktreeSectionHeaderRow(
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
-              {isPinnedHeader ? null : (
+              {isDirectory ? (
+                collapseAffordance
+              ) : isPinnedHeader ? null : (
                 <SectionHeaderIcon
                   repo={row.repo}
                   showsRepoColor={Boolean(repoHeaderColor)}
@@ -249,7 +255,7 @@ export function renderWorktreeSectionHeaderRow(
               </div>
             </div>
 
-            {isPinnedHeader ? null : (
+            {isPinnedHeader || isDirectory ? null : (
               <SectionHeaderActions
                 ctx={ctx}
                 row={row}

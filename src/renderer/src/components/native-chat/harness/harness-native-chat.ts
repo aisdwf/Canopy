@@ -59,7 +59,8 @@ export function harnessTranscript(
   sessionId: string,
   history: HarnessMessage[],
   partial: string,
-  working: boolean
+  working: boolean,
+  timings: readonly NativeChatMessage['responseTiming'][]
 ): NativeChatLiveSession {
   const rows: HarnessMessage[] = partial
     ? [...history, { role: 'assistant', content: partial }]
@@ -79,6 +80,7 @@ export function harnessTranscript(
       source: 'transcript',
       transcriptOrder: index,
       timestamp: null,
+      responseTiming: timings[index],
       blocks: blocks(message)
     }))
   }
@@ -161,7 +163,12 @@ export function harnessOptions(
         }
         const selected = config?.models.find((item) => item.id === value)
         if (id === 'model' && selected && selected.id !== model.id) {
-          store.setState({ modelId: selected.id, thinking: undefined, permissionMode: 'ask' })
+          store.setState({
+            modelId: selected.id,
+            thinking: undefined,
+            permissionMode: 'ask',
+            snapshot: undefined
+          })
           return { snapshot: snapshot(selected, undefined, 'ask') }
         }
         const choice = permissions.find((item) => item.value === value)

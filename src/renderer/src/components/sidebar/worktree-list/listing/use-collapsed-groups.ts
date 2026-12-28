@@ -22,6 +22,7 @@ export function useEffectiveCollapsedGroups(args: {
   collapsedGroups: Set<string>
   agentSendTargetWorktreeId: string | null
   groupBy: WorktreeGroupBy
+  settings: AppState['settings']
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   worktrees: readonly Worktree[]
   visibleWorktrees: readonly Worktree[]
@@ -42,6 +43,7 @@ export function useEffectiveCollapsedGroups(args: {
     hostScopedGroups = false,
     agentSendTargetWorktreeId,
     groupBy,
+    settings,
     pinnedDisplayPolicy,
     worktrees,
     visibleWorktrees,
@@ -91,6 +93,7 @@ export function useEffectiveCollapsedGroups(args: {
       hostScopedGroups,
       collapsedGroups,
       groupBy,
+      settings,
       pinnedDisplayPolicy,
       prCache,
       workspaceStatuses,
@@ -106,6 +109,7 @@ export function useEffectiveCollapsedGroups(args: {
     collapsedGroups,
     hostScopedGroups,
     groupBy,
+    settings,
     pinnedDisplayPolicy,
     worktrees,
     visibleWorktrees,

@@ -19,7 +19,7 @@ export function inferenceMetrics({
   cachedInputTokens,
   outputTokens,
   generationMs
-}: ContextInspection) {
+}: AgentSessionRequestSnapshot) {
   const cache =
     inputTokens != null &&
     inputTokens > 0 &&

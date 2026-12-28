@@ -49,6 +49,15 @@ export function ModelOptions({
           onChange={(maxTokens) => patch({ maxTokens })}
           onClear={() => patch({ maxTokens: undefined })}
         />
+        <NumberField
+          label={t('myHarness.contextWindow', 'Context window (tokens)')}
+          min={1}
+          integer
+          value={model.contextWindow}
+          placeholder={t('myHarness.thinkingDefault', 'Server default')}
+          onChange={(contextWindow) => patch({ contextWindow })}
+          onClear={() => patch({ contextWindow: undefined })}
+        />
       </div>
       <div className="grid gap-3 @md/settings-section:grid-cols-2">
         <div className="space-y-1.5">

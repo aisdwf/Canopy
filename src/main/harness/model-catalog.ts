@@ -42,16 +42,21 @@ export async function listModels(
       return { error: 'format' }
     }
     const models = new Set<string>()
+    const contextWindows = new Map<string, number>()
     for (const entry of body.data) {
       const id = typeof entry?.id === 'string' ? entry.id.trim() : ''
       if (id && id.length <= 512 && !/[\r\n]/.test(id) && !(key && id.includes(key))) {
         models.add(id)
+        const size = entry.max_model_len ?? entry.context_length ?? entry.context_window
+        if (Number.isSafeInteger(size) && size > 0) {
+          contextWindows.set(id, size)
+        }
       }
     }
     if (!models.size && body.data.length) {
       return { error: 'format' }
     }
-    return { models: [...models] }
+    return { models: [...models], contextWindows: Object.fromEntries(contextWindows) }
   } catch {
     return { error: signal.aborted ? 'timeout' : 'format' }
   }
