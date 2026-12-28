@@ -1,7 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
-import { HarnessSettings } from './HarnessSettings'
 import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -56,13 +55,6 @@ export function ChatSettingsSection({
     >
       {isMounted ? (
         <>
-          {showDesktopOnlySettings &&
-          matchesSettingsSearch(query, [
-            { title },
-            ...searchEntries.filter((entry) => entry.targetSectionId === 'harness')
-          ]) ? (
-            <HarnessSettings />
-          ) : null}
           {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
             <SettingsGroup id="chat-appearance" title={appearanceTitle}>
               <AppearanceChatSection

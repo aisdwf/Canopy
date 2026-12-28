@@ -10,6 +10,7 @@ import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
+  harnessBaseUrl,
   harnessProfiles,
   harnessTools,
   thinkingFormats,
@@ -31,6 +32,9 @@ const schema = lazyZodSchema(() =>
       z.object({
         id: z.uuid(),
         model: z.string().trim().min(1),
+        displayName: z.string().trim().optional(),
+        temperature: z.number().min(0).max(2).optional(),
+        maxTokens: z.number().int().positive().optional(),
         profile: z.enum(harnessProfiles).optional(),
         thinking: z.enum(thinkingModes).optional(),
         thinkingFormat: z.enum(thinkingFormats).optional(),
@@ -45,24 +49,19 @@ type Stored = z.infer<typeof schema>
 export type Provider = Stored['models'][number]
 
 export function endpoint(baseUrl: string): string {
-  const url = URL.parse(baseUrl)
-  if (
-    !url ||
-    !['http:', 'https:'].includes(url.protocol) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
+  const base = harnessBaseUrl(baseUrl)
+  if (!base) {
     throw new Error('Enter an HTTP(S) base URL without credentials, query or fragment')
   }
-  while (url.pathname.endsWith('/') && url.pathname.length > 1) {
-    url.pathname = url.pathname.slice(0, -1)
+  return `${base}/chat/completions`
+}
+
+export function savedGatewayKey(config: Stored, id: string, baseUrl: string): string {
+  const source = config.models.find((entry) => entry.id === id)
+  if (!source?.apiKey || endpoint(source.baseUrl) !== endpoint(baseUrl)) {
+    throw new Error('Saved key does not match this gateway')
   }
-  if (!url.pathname.endsWith('/chat/completions')) {
-    url.pathname = `${url.pathname === '/' ? '' : url.pathname}/chat/completions`
-  }
-  return url.href
+  return source.apiKey
 }
 
 async function existingEntry(path: string): Promise<Stats | undefined> {
@@ -126,10 +125,13 @@ export async function saveConfig(input: HarnessInput): Promise<HarnessConfig> {
     if (new Set(next.models.map((model) => model.id)).size !== next.models.length) {
       throw new Error('Duplicate model profile')
     }
-    for (const model of next.models) {
+    for (const [index, model] of next.models.entries()) {
       const target = endpoint(model.baseUrl)
       const old = previous.models.find((item) => item.id === model.id)
-      if (model.apiKey === undefined && old && endpoint(old.baseUrl) === target) {
+      const sourceId = input.models[index].keySourceId
+      if (model.apiKey === undefined && sourceId) {
+        model.apiKey = savedGatewayKey(previous, sourceId, model.baseUrl)
+      } else if (model.apiKey === undefined && old && endpoint(old.baseUrl) === target) {
         model.apiKey = old.apiKey
       }
       if (model.apiKey && !getSecretStore().isEncryptionAvailable()) {

@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import { openModelSettings } from '@/components/settings/navigation/open-model-settings'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,7 +23,11 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
-import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
+import {
+  runSessionOptionSurfaceCall,
+  withPendingValue,
+  type PendingPick
+} from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
@@ -55,35 +60,7 @@ export type NativeChatSessionOptionPickersProps = {
   defaultOpen?: boolean
 }
 
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
 const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
-}
 
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
@@ -343,6 +320,19 @@ function SessionOptionPopover(props: {
                   {nativeChatSessionOptionActionLabel(model, say)}
                 </Button>
               </NativeChatSessionOptionWriteGroup>
+            )}
+            {props.agent === 'harness' && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="justify-start"
+                onClick={() => {
+                  setOpen(false)
+                  openModelSettings()
+                }}
+              >
+                {t('myHarness.models', 'Finch models')}
+              </Button>
             )}
             <NativeChatSessionOptionRows
               options={options}

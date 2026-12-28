@@ -50,6 +50,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['bots']
   },
   {
+    id: 'models',
+    group: 'agents',
+    titleKey: 'myHarness.models',
+    titleDefault: 'Finch models',
+    members: ['models']
+  },
+  {
     id: 'chat-voice',
     group: 'agents',
     titleKey: 'myHarness.chatSettings',

@@ -4,6 +4,7 @@ import type { HarnessApi, HarnessInput, HarnessRequest } from '../../shared/harn
 import { isFullTrustWindowSender } from '../window/app-window-registry'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { readConfig, saveConfig, summary } from './config'
+import { listModels } from './model-catalog'
 import { complete } from './completion'
 
 const requests = new Map<string, AbortController>()
@@ -77,6 +78,7 @@ export function registerHarnessHandlers(ipc: IpcHandleRegistrar): void {
     })
   }
   handle('harness:load', async () => summary(await readConfig()))
+  handle('harness:listModels', (_event, input) => listModels(input))
   handle('harness:save', (_event, input: HarnessInput) => saveConfig(input))
   handle('harness:complete', run)
   handle('harness:shell', run)
