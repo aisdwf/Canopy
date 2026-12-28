@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ListChecks, Settings2 } from 'lucide-react'
+import { ArrowLeft, ListChecks, Settings2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useMobilePageEscape } from '@/components/mobile/use-mobile-page-escape'
 import { RailPage, RailPageNotice, RailPageScroll } from '@/components/rail-page/RailPage'
@@ -11,7 +12,9 @@ import {
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GiteaConnection, GiteaSnapshot } from '../../../../shared/source-control/gitea-board'
+import type { WorkflowIssue } from '../../../../shared/source-control/gitea-workflow'
 import { GiteaBoard } from './gitea/GiteaBoard'
 import { ConnectionForm, LocalTodos } from './gitea/BoardSettings'
 
@@ -24,12 +27,18 @@ export default function TaskPageRoute(): React.JSX.Element {
   const [settings, setSettings] = useState(false)
   const [todos, setTodos] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [selected, setSelected] = useState('')
+  const modal = useAppStoreKey('activeModal')
+  const detail = selected && !settings && snapshot?.issues.some((issue) => issue.id === selected)
+  const back = () => setSelected('')
   const close = appStoreActions.closeTaskPage
   const web = isWebClientLocation()
   const title = t('myHarness.board.title', 'Gitea board')
   const settingsTitle = t('myHarness.board.connection', 'Connection')
   const todoTitle = t('myHarness.board.todos', 'To-dos')
-  useMobilePageEscape(todos ? null : settings ? () => setSettings(false) : close)
+  useMobilePageEscape(
+    todos || modal !== 'none' ? null : settings ? () => setSettings(false) : detail ? back : close
+  )
 
   useEffect(() => {
     if (web) {
@@ -53,11 +62,11 @@ export default function TaskPageRoute(): React.JSX.Element {
         const next = connection.configured ? await window.api.giteaBoard.load() : undefined
         if (!cancelled) {
           setSnapshot(next)
+          setSelected((id) => (next?.issues.some((issue) => issue.id === id) ? id : ''))
         }
       } catch {
         if (!cancelled) {
           setFailed(true)
-          setSnapshot(undefined)
         }
       } finally {
         busy = false
@@ -81,7 +90,30 @@ export default function TaskPageRoute(): React.JSX.Element {
   function refresh() {
     setRevision((value) => value + 1)
   }
+  function issueChanged(updated?: WorkflowIssue, commented = false) {
+    if (updated) {
+      setSnapshot((current) => {
+        if (!current || current.scope !== snapshot?.scope) {
+          return current
+        }
+        return {
+          ...current,
+          issues: current.issues.map((issue) =>
+            issue.url === updated.url
+              ? {
+                  ...issue,
+                  ...updated,
+                  comments: issue.comments + Number(commented)
+                }
+              : issue
+          )
+        }
+      })
+    }
+    refresh()
+  }
   function changed() {
+    back()
     setSnapshot(undefined)
     setStatus(undefined)
     setLoading(true)
@@ -91,13 +123,26 @@ export default function TaskPageRoute(): React.JSX.Element {
   return (
     <RailPage as="main" aria-label={title}>
       <RailPageHeader
-        title={title}
+        title={
+          detail ? (
+            <Button size="sm" variant="ghost" onClick={back}>
+              <ArrowLeft />
+              {t('myHarness.board.back', 'Back to board')}
+            </Button>
+          ) : (
+            title
+          )
+        }
         meta={snapshot && `@${snapshot.login}`}
-        close={{
-          label: t('myHarness.closeTasks', 'Close tasks'),
-          tooltip: t('auto.components.skills.SkillsPage.closeTooltip', 'Close · Esc'),
-          onClose: close
-        }}
+        close={
+          detail
+            ? undefined
+            : {
+                label: t('myHarness.closeTasks', 'Close tasks'),
+                tooltip: t('auto.components.skills.SkillsPage.closeTooltip', 'Close · Esc'),
+                onClose: close
+              }
+        }
         actions={
           !web && (
             <>
@@ -149,7 +194,13 @@ export default function TaskPageRoute(): React.JSX.Element {
               />
             </RailPageScroll>
           ) : snapshot ? (
-            <GiteaBoard key={snapshot.scope} snapshot={snapshot} />
+            <GiteaBoard
+              key={snapshot.scope}
+              snapshot={snapshot}
+              selected={selected}
+              setSelected={setSelected}
+              refresh={issueChanged}
+            />
           ) : (
             <DelayedLoadingStatus
               className="rail-page-row-gutter py-6"

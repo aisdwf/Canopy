@@ -86,6 +86,7 @@ export function registerLazySetupIpcHandlers(
   registerLazyIpcHandleGroup(
     [
       'giteaBoard:issue',
+      'giteaBoard:labels',
       'giteaBoard:status',
       'giteaBoard:connect',
       'giteaBoard:disconnect',

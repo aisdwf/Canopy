@@ -11,9 +11,11 @@ export type GiteaIssue = {
   author: string
   assignees: string[]
   labels: string[]
+  labelColors?: Record<string, string>
   comments: number
   created: number
   updated: number
+  closedAt: number | null
   due: number | null
 }
 
@@ -33,7 +35,8 @@ export type GiteaSnapshot = {
 }
 export type GiteaConnection = { url: string; configured: boolean; saved: boolean }
 export type GiteaBoardApi = {
-  issue(action: IssueAction): Promise<WorkflowIssue>
+  issue(action: IssueAction, scope?: string): Promise<WorkflowIssue>
+  labels(scope: string, id: string): Promise<string[]>
   status(): Promise<GiteaConnection>
   connect(url: string, token: string): Promise<void>
   disconnect(): Promise<void>

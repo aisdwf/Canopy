@@ -53,12 +53,15 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
     return session
   }
 
-  ipc.handle('giteaBoard:issue', async (event, action: unknown) => {
+  ipc.handle('giteaBoard:issue', async (event, action: unknown, scope?: string) => {
     const { isFullTrustWindowSender } = await import('../window/app-window-registry')
     if (!isFullTrustWindowSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Untrusted sender')
     }
-    const { auth } = await inCredentialFileOrder(path, () => connection(path))
+    const { auth } =
+      scope === undefined
+        ? await inCredentialFileOrder(path, () => connection(path))
+        : current(scope)
     if (!auth) {
       throw new Error('请先连接 Gitea Issue 看板')
     }
@@ -112,12 +115,21 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
     return snapshot
   })
   ipc.handle('giteaBoard:repos', (_, scope: string) => boardRepos(current(scope).auth))
-  ipc.handle('giteaBoard:timeline', (_, scope: string, id: string) => {
+  function currentIssue(scope: string, id: string) {
     const { auth, issues } = current(scope)
     const item = issues.get(id)
     if (!item) {
       throw new Error('Unknown Gitea issue')
     }
+    return { auth, item }
+  }
+  ipc.handle('giteaBoard:labels', async (_, scope: string, id: string) => {
+    const { auth, item } = currentIssue(scope, id)
+    const { repositoryLabels } = await import('../gitea/workflow')
+    return (await repositoryLabels(auth, item.url)).map((entry) => entry.name)
+  })
+  ipc.handle('giteaBoard:timeline', (_, scope: string, id: string) => {
+    const { auth, item } = currentIssue(scope, id)
     return boardTimeline(auth, item)
   })
 }

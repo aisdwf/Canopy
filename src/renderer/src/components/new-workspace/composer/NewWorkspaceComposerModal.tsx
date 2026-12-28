@@ -109,7 +109,7 @@ function QuickTabBody({
     onComposerNodeChange,
     nameInputRef,
     submitQuick,
-    createDisabled,
+    createDisabled: composerDisabled,
     parentBranchPrefill,
     selectAddedProjectRepo,
     selectAddedProjectGroup
@@ -135,12 +135,20 @@ function QuickTabBody({
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
     enableIssueAutomation: modalData.enableIssueAutomation === true
   })
+  const isFolderWorkspaceTarget =
+    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
+    'project-group'
+  const needsRepo = Boolean(modalData.initialGiteaIssue && isFolderWorkspaceTarget)
+  const createDisabled = composerDisabled || needsRepo
   const [draft, setDraft] = React.useState<WorkflowDraft>()
   const owner = {
     repoId: cardProps.repoId,
     hostId: cardProps.selectedRepoExecutionHostId ?? 'local'
   } as const
-  const workflow = draft?.key === repoKey(owner) ? draft : workflowDraft(owner)
+  const workflow =
+    draft?.key === repoKey(owner)
+      ? draft
+      : workflowDraft(owner, modalData.initialGiteaIssue ? [modalData.initialGiteaIssue] : [])
   const handleCreate = useCallback(async (): Promise<void> => {
     if (createDisabled) {
       return
@@ -151,7 +159,8 @@ function QuickTabBody({
       return
     }
     await submitQuick(null, {
-      workflow: draft === workflow || workflow.enabled.length ? workflow : undefined,
+      workflow:
+        draft === workflow || workflow.enabled.length || workflow.issue ? workflow : undefined,
       setupOnly: true,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
@@ -159,6 +168,7 @@ function QuickTabBody({
         }
         const snapshot = {
           ...modalData,
+          initialGiteaIssue: workflow.issue,
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
           ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
@@ -200,9 +210,6 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const isFolderWorkspaceTarget =
-    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
-    'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -248,8 +255,10 @@ function QuickTabBody({
               )
             : primaryActionLabel}
         </DialogTitle>
-        <DialogDescription className="sr-only">
-          {t('myHarness.create', 'Choose a project and workspace name.')}
+        <DialogDescription className={needsRepo ? undefined : 'sr-only'}>
+          {needsRepo
+            ? t('myHarness.board.pickRepo', 'Select a repository to link this Gitea issue.')
+            : t('myHarness.create', 'Choose a project and workspace name.')}
         </DialogDescription>
       </DialogHeader>
       <NewWorkspaceComposerCard
