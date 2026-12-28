@@ -1,4 +1,29 @@
 {
+  "svn": {
+    "title": "SVN 工作副本",
+    "untracked": "先添加到版本控制，再预览变更。",
+    "loading": "加载中…",
+    "emptyDiff": "没有文本变更",
+    "truncated": "预览已截断",
+    "modified": "已修改",
+    "added": "已添加",
+    "deleted": "已删除",
+    "missing": "缺失",
+    "new": "未纳入版本控制",
+    "replaced": "已替换",
+    "property": "属性",
+    "update": "更新",
+    "add": "添加",
+    "commit": "提交",
+    "changes": "变更",
+    "conflict": "冲突",
+    "busy": "正在执行 SVN 操作…",
+    "refresh": "刷新",
+    "clean": "没有本地变更",
+    "message": "提交说明",
+    "confirmUpdate": "更新此目录并合并传入变更？冲突将保留以便检查。",
+    "cancel": "取消"
+  },
   "myHarness": {
     "inspector": {
       "title": "上下文详情",

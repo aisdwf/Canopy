@@ -1,3 +1,7 @@
+import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import { SvnOperation } from '../../../../../shared/rpc-contract/source-control/svn-params'
+import { callSvn } from '@/runtime/source-control/runtime-svn'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
@@ -28,9 +32,9 @@ export function bounded(text: string): string {
 
 export async function readProjectInstructions(
   files: RuntimeFileOperationArgs,
-  root: string
+  root: string,
+  entries: DirEntry[]
 ): Promise<HarnessRequest['instructions']> {
-  const entries = await readRuntimeDirectory(files, root, { followSymlinks: false })
   const entry =
     entries.find((item) => item.name === 'AGENTS.md') ??
     entries.find((item) => item.name.toLowerCase() === 'agents.md') ??
@@ -124,6 +128,30 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
   const args: unknown = JSON.parse(call.function.arguments || '{}')
   signal.throwIfAborted()
   switch (name) {
+    case 'svn': {
+      if (!files.worktreeId || files.connectionId || !context.enabled.includes('read')) {
+        throw new Error('SVN 工作区不可用')
+      }
+      const operation = SvnOperation.parse(args)
+      const { target } = captureRuntimeTargetPairing(files.target)
+      const write = operation.action !== 'status' && operation.action !== 'diff'
+      if (write) {
+        if (!context.enabled.includes('write')) {
+          throw new Error('未启用写入权限')
+        }
+        if (
+          !(await context.approve(['SVN', root, JSON.stringify(operation, null, 2)].join('\n')))
+        ) {
+          return '用户已拒绝，请停止操作。'
+        }
+      }
+      signal.throwIfAborted()
+      return bounded(
+        JSON.stringify(
+          await callSvn(target, files.worktreeId, root, operation, write || undefined, signal)
+        )
+      )
+    }
     case 'get_issue':
     case 'update_issue':
     case 'prepare_pr':
@@ -178,7 +206,9 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
     }
     case 'shell': {
       const { command } = toolSchemas.shell.parse(args)
-      if (!(await approve(command))) {
+      const approveCommand =
+        context.enabled.includes('svn') || /\bsvn\b/i.test(command) ? context.approve : approve
+      if (!(await approveCommand(command))) {
         return 'User declined the command. Do not retry.'
       }
       signal.throwIfAborted()

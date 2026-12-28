@@ -21,7 +21,7 @@ export function availableHarnessTools(
 }
 
 export type WorkflowTool = 'set_task_stage' | 'get_issue' | 'update_issue' | 'prepare_pr'
-export type SessionTool = HarnessTool | WorkflowTool
+export type SessionTool = HarnessTool | WorkflowTool | 'svn'
 export type HarnessWorkflow = {
   tools: WorkflowTool[]
   instructions?: string
@@ -75,6 +75,7 @@ export type HarnessRequest = {
   revision: string
   modelId: string
   workspace: string
+  svnWorkingCopy?: boolean
   workflow?: HarnessWorkflow
   branch?: string
   instructions?: { name: string; content: string }

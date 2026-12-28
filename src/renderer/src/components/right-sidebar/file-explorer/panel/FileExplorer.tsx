@@ -310,6 +310,9 @@ function FileExplorerFiles(): React.JSX.Element {
           {...getRouteForLocalPathOpenOwner(openInOwner)}
           workspaceId={activeWorktreeId}
           hostOnly={readOnly}
+          svnRoot={tree.shownDirCache[worktreePath]?.children.some(
+            (node) => node.name === '.svn' && node.isDirectory && !node.isSymlink
+          )}
           refresh={manualRefresh}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}

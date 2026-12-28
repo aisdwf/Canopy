@@ -1,4 +1,29 @@
 {
+  "svn": {
+    "untracked": "Add this path to preview its changes.",
+    "loading": "Loading…",
+    "emptyDiff": "No text changes",
+    "truncated": "Preview truncated",
+    "modified": "Modified",
+    "added": "Added",
+    "deleted": "Deleted",
+    "missing": "Missing",
+    "new": "Unversioned",
+    "replaced": "Replaced",
+    "property": "Properties",
+    "update": "Update",
+    "add": "Add",
+    "commit": "Commit",
+    "title": "SVN working copy",
+    "changes": "Changes",
+    "conflict": "Conflict",
+    "busy": "Running SVN…",
+    "refresh": "Refresh",
+    "clean": "No local changes",
+    "message": "Commit message",
+    "confirmUpdate": "Update this directory and merge incoming changes? Conflicts will be left for review.",
+    "cancel": "Cancel"
+  },
   "myHarness": {
     "inspector": {
       "title": "Context details",

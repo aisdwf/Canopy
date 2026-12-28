@@ -163,10 +163,13 @@ export async function complete(
   signal: AbortSignal,
   onText: (part: string) => void
 ): Promise<HarnessReply> {
-  const available = [
+  const available: SessionTool[] = [
     ...availableHarnessTools(model.tools, request.localWorkspace),
     ...(request.workflow?.tools ?? [])
   ]
+  if (request.svnWorkingCopy && model.tools.includes('read')) {
+    available.push('svn')
+  }
   const tools = request.finishWithResults ? [] : available
   const content = harnessSystemPrompt(model, request, available)
   const response = await fetch(endpoint(model.baseUrl), {
