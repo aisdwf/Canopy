@@ -110,6 +110,7 @@
     "allow": "允许一次",
     "chatSettings": "会话",
     "workspaceSearch": "输入工作区名称或搜索分支",
+    "worktreeBase": "基线",
     "fewerSettings": "只显示常用设置",
     "allSettings": "显示全部设置",
     "context": "上下文用量",

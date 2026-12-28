@@ -3,6 +3,7 @@ import type { ComposerModel } from '../composer-model'
 type LinkedItemLookupEffectsInput = Pick<
   ComposerModel,
   | 'baseBranch'
+  | 'isProjectGroupTarget'
   | 'linkPopoverOpen'
   | 'linkQuery'
   | 'normalizedLinkQuery'
@@ -40,6 +41,7 @@ import {
 export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) {
   const {
     baseBranch,
+    isProjectGroupTarget,
     linkPopoverOpen,
     linkQuery,
     normalizedLinkQuery,
@@ -64,7 +66,6 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
     sshConnectedGeneration
   } = input
 
-  // Warm PR cache before Start-from opens to avoid its initial loading frame.
   const canPrefetchSelectedRepoWorkItems = canUseRepoBackedComposerSources({
     connectionId: selectedRepoConnectionId,
     status: selectedRepoSshStatus
@@ -92,11 +93,17 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
   ])
 
   useEffect(() => {
-    if (!selectedRepoIsGit || !selectedRepo?.path || !canPrefetchSelectedRepoWorkItems) {
+    if (
+      !isProjectGroupTarget ||
+      !selectedRepoIsGit ||
+      !selectedRepo?.path ||
+      !canPrefetchSelectedRepoWorkItems
+    ) {
       return
     }
     prefetchWorkItems(selectedRepo.id, selectedRepo.path, PER_REPO_FETCH_LIMIT, 'is:pr is:open')
   }, [
+    isProjectGroupTarget,
     canPrefetchSelectedRepoWorkItems,
     prefetchSshConnectedGeneration,
     prefetchWorkItems,

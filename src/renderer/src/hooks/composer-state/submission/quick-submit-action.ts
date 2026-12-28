@@ -99,7 +99,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
         prompt: '',
-        linkedIssueNumber: parsedLinkedIssueNumber,
+        linkedIssueNumber: options?.workflow?.issue?.number ?? parsedLinkedIssueNumber,
         linkedPR,
         fallbackName: fallbackCreatureName
       })
@@ -217,6 +217,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           useAppStore.getState().openModal('new-workspace-composer', {
             prefilledName: name,
             initialRepoId: repoId,
+            workflow: options?.workflow,
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
             ...(parentBranchPrefill
               ? {
@@ -224,7 +225,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
                   initialBaseBranchStartPoint: 'parent-branch',
                   initialParentWorktreeId: parentWorktreeId ?? undefined
                 }
-              : {}),
+              : { initialBaseBranch: baseBranch, initialBaseBranchStartPoint: 'chosen' }),
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
@@ -233,7 +234,9 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
-          resolvePendingSmartGitHubSubmit(),
+          linkedWorkItem
+            ? resolvePendingSmartGitHubSubmit()
+            : Promise.resolve({ kind: 'none' } as const),
           isSubmissionCancelled
         )
         if (smartGitHubSettlement.status === 'cancelled') {

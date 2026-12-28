@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -61,14 +62,17 @@ export function TaskWorkflowFields({
   onChange,
   disabled,
   git,
+  creation,
   open
 }: {
   draft: WorkflowDraft
   onChange: (next: WorkflowDraft) => void
   disabled?: boolean
   git: boolean
+  creation?: boolean
   open?: boolean
 }) {
+  const mounted = useMountedRef()
   const [value, setValue] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -76,7 +80,7 @@ export function TaskWorkflowFields({
   const [expanded, setExpanded] = useState(open ?? false)
   const { policy, enabled, issue } = draft
   useEffect(() => {
-    if (!expanded || !issue?.url || labels.length) {
+    if ((!creation && !expanded) || !issue?.url || labels.length || loading) {
       return
     }
     let active = true
@@ -95,7 +99,7 @@ export function TaskWorkflowFields({
     return () => {
       active = false
     }
-  }, [expanded, issue?.url, labels.length])
+  }, [creation, expanded, issue?.url, labels.length, loading])
   const available = features.filter((item) => item !== 'pr' || git)
   const blocked = disabled || loading
   async function attach(input: string) {
@@ -104,96 +108,109 @@ export function TaskWorkflowFields({
     onChange({ ...draft, pending: true })
     try {
       const result = await window.api.giteaBoard.issue({ issue: input })
+      if (!mounted.current) {
+        return
+      }
       setLabels([result.state, ...result.labels])
       setValue('')
       onChange({ ...draft, issue: issueAttachment(result), pending: false })
     } catch (reason) {
+      if (!mounted.current) {
+        return
+      }
       setError(errorMessage(reason))
       onChange({ ...draft, pending: !!value.trim() })
     } finally {
       setLoading(false)
     }
   }
-  return (
+  const issueField = (
+    <fieldset className="min-w-0 space-y-1 text-xs" disabled={blocked}>
+      {creation && <legend className="mb-1 font-medium text-muted-foreground">Gitea Issue</legend>}
+      {issue ? (
+        <div className="space-y-1">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="min-w-0 flex-1 truncate" title={issue.url}>
+              {issue.identifier} · {issue.title}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              type="button"
+              onClick={() => void attach(issue.url ?? '')}
+            >
+              刷新标签
+            </Button>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="解除挂载"
+              onClick={() => {
+                setError('')
+                setLabels([])
+                onChange({ ...draft, issue: undefined })
+              }}
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+          {labels.length > 0 && (
+            <p className="break-words text-muted-foreground">{labels.join(' · ')}</p>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Input
+            aria-label="Gitea Issue"
+            className="min-w-0 flex-1"
+            placeholder="Gitea Issue 链接或 owner/repo#123"
+            aria-invalid={!!error}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value)
+              setError('')
+              onChange({ ...draft, pending: !!event.target.value.trim() })
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                event.stopPropagation()
+                if (value.trim()) {
+                  void attach(value)
+                }
+              }
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!value.trim() || blocked}
+            onClick={() => void attach(value)}
+          >
+            {loading && <Loader2 className="size-4 animate-spin" />}挂载
+          </Button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="break-words text-destructive">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  )
+  const settings = (
     <details
       open={expanded}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
       className="min-w-0 text-xs"
     >
       <summary className="cursor-pointer truncate font-medium">
-        任务工作流{issue ? ` · ${issue.identifier}` : ''}
+        任务工作流{!creation && issue ? ` · ${issue.identifier}` : ''}
       </summary>
       <fieldset className="mt-3 min-w-0 space-y-3" disabled={blocked}>
-        {issue ? (
-          <div className="space-y-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <span className="min-w-0 flex-1 truncate" title={issue.url}>
-                {issue.identifier} · {issue.title}
-              </span>
-              <Button
-                size="xs"
-                variant="ghost"
-                type="button"
-                onClick={() => void attach(issue.url ?? '')}
-              >
-                刷新标签
-              </Button>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label="解除挂载"
-                onClick={() => {
-                  setError('')
-                  setLabels([])
-                  onChange({ ...draft, issue: undefined })
-                }}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-            {labels.length > 0 && (
-              <p className="break-words text-muted-foreground">{labels.join(' · ')}</p>
-            )}
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label="Gitea Issue"
-              className="min-w-0 flex-1"
-              placeholder="Gitea Issue 链接或 owner/repo#123"
-              value={value}
-              onChange={(event) => {
-                setValue(event.target.value)
-                setError('')
-                onChange({ ...draft, pending: !!event.target.value.trim() })
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  if (value.trim()) {
-                    void attach(value)
-                  }
-                }
-              }}
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!value.trim() || blocked}
-              onClick={() => void attach(value)}
-            >
-              {loading && <Loader2 className="size-4 animate-spin" />}挂载
-            </Button>
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="break-words text-destructive">
-            {error}
-          </p>
-        )}
+        {!creation && issueField}
         <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 gap-y-2">
           <span>Finch</span>
           <span>仓库允许</span>
@@ -280,5 +297,11 @@ export function TaskWorkflowFields({
         )}
       </fieldset>
     </details>
+  )
+  return (
+    <>
+      {creation && issueField}
+      {settings}
+    </>
   )
 }

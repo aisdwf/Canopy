@@ -12,8 +12,10 @@ import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/target-store-model'
+import type { WorkflowDraft } from '@/lib/workspace/task-workflow'
 
 export type ComposerModalData = {
+  workflow?: WorkflowDraft
   recovery?: {
     note: string
     agent: TuiAgent | null
