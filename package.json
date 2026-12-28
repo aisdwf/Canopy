@@ -1,6 +1,6 @@
 {
   "name": "canopy",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Canopy workspace for parallel Git worktrees, Gitea and the Finch coding agent",
   "homepage": "https://github.com/aisdwf/Canopy",
   "author": "stablyai",
