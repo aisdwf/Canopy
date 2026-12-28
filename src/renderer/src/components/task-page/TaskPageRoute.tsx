@@ -1,3 +1,4 @@
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ListChecks, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,7 +19,14 @@ import type { WorkflowIssue } from '../../../../shared/source-control/gitea-work
 import { GiteaBoard } from './gitea/GiteaBoard'
 import { ConnectionForm, LocalTodos } from './gitea/BoardSettings'
 
+const SvnPage = lazyWithPreload(() => import('./svn/SvnPage'))
+
 export default function TaskPageRoute(): React.JSX.Element {
+  const svn = useAppStoreKey('taskPageData', (data) => data.svnBoard)
+  return svn ? <SvnPage.WithFallback fallback={null} /> : <GiteaPage />
+}
+
+function GiteaPage(): React.JSX.Element {
   const t = useTranslate()
   const [status, setStatus] = useState<GiteaConnection>()
   const [snapshot, setSnapshot] = useState<GiteaSnapshot>()

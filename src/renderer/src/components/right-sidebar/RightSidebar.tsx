@@ -216,6 +216,7 @@ function RightSidebarInner(): React.JSX.Element {
         // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
         <RightSidebarGutterResizeProvider value={gutterResize}>
           <RightSidebarPanelContent
+            svnWorkspace={items.svnWorkspace}
             effectiveTab={effectiveTab}
             tabTitle={tabTitle}
             rightSidebarOpen={rightSidebarOpen}

@@ -25,7 +25,7 @@ function format(result: SvnResult): string {
   return result.output
 }
 
-function handler(action: SvnOperation['action']): CommandHandler {
+function handler(action: Exclude<SvnOperation['action'], 'revert'>): CommandHandler {
   return async ({ client, flags, cwd, json }) => {
     const write = action !== 'status' && action !== 'diff'
     if (write && flags.get('yes') !== true) {

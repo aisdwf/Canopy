@@ -9,15 +9,20 @@ import {
 } from '@/components/sidebar/chrome/SidebarNav'
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
-import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
+import { APP_RAIL_DESTINATION_IDS as pages } from './app-rail-layout'
 
-export { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
+// SVN has a separate navigation button within the Tasks page.
+export const APP_RAIL_DESTINATION_IDS = pages.flatMap<AppRailDestinationId>((id) =>
+  id === 'tasks' ? [id, 'svn' as const] : [id]
+)
+export type AppRailDestinationId = (typeof pages)[number] | 'svn'
 
 // The same visibility preferences the list rows read.
 const DESTINATION_VISIBLE: Record<
   AppRailDestinationId,
   (settings: AppState['settings']) => boolean
 > = {
+  svn: (settings) => settings?.showSvnButton !== false,
   tasks: (settings) => settings?.showTasksButton !== false,
   automations: shouldShowAutomationsButton,
   artifacts: shouldShowArtifactsButton,
@@ -29,6 +34,7 @@ const DESTINATION_VISIBLE: Record<
 // The settings Settings' "Show … button" switches write, so Customize persists through the same path.
 const DESTINATION_SETTING: Record<
   AppRailDestinationId,
+  | 'showSvnButton'
   | 'showTasksButton'
   | 'showAutomationsButton'
   | 'showArtifactsButton'
@@ -36,6 +42,7 @@ const DESTINATION_SETTING: Record<
   | 'showPluginsButton'
   | 'showMobileButton'
 > = {
+  svn: 'showSvnButton',
   tasks: 'showTasksButton',
   automations: 'showAutomationsButton',
   artifacts: 'showArtifactsButton',
@@ -50,6 +57,7 @@ export function setRailDestinationShown(id: AppRailDestinationId, shown: boolean
 }
 
 const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> = {
+  svn: (state) => state.openTaskPage({ svnBoard: true }),
   tasks: (state) => state.openTaskPage(),
   automations: (state) => state.openAutomationsPage(),
   artifacts: (state) => state.openArtifactsPage(),
@@ -91,7 +99,11 @@ export function shownRailDestinationsFromKey(key: string): AppRailDestinationId[
 }
 
 export const selectCurrentRailDestination = (s: AppState): AppRailDestinationId | null =>
-  isRailDestinationId(s.activeView) ? s.activeView : null
+  s.activeView === 'tasks' && s.taskPageData?.svnBoard
+    ? 'svn'
+    : isRailDestinationId(s.activeView)
+      ? s.activeView
+      : null
 
 /**
  * Open a rail destination. From Settings this runs only after its discard check approves, and Settings closes first so
@@ -104,7 +116,7 @@ export function activateRailDestination(id: AppRailDestinationId): void {
       useAppStore.getState().closeSettingsPage()
     }
     const state = useAppStore.getState()
-    if (state.activeView === id) {
+    if (selectCurrentRailDestination(state) === id) {
       return
     }
     DESTINATION_OPEN[id](state)

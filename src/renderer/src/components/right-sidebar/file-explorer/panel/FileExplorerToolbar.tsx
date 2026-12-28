@@ -1,12 +1,10 @@
-import React, { useState } from 'react'
-import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import React from 'react'
 import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger
@@ -18,10 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
 
-const SvnBoard = lazyWithPreload(() => import('../../svn/SvnBoard'))
-
 type FileExplorerToolbarProps = {
-  svnRoot?: boolean
   repoName: string
   worktreePath: string
   connectionId?: string | null
@@ -65,7 +60,6 @@ function formatOpenInAppLabel(appName: string): string {
 export function FileExplorerToolbar({
   repoName,
   worktreePath,
-  svnRoot,
   hostOnly = false,
   connectionId,
   runtimeEnvironmentId,
@@ -88,11 +82,6 @@ export function FileExplorerToolbar({
   onToggleSearch
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
-  const [svnWorkspace, setSvnWorkspace] = useState<string>()
-  const svnKey =
-    workspaceId && !hostOnly && !ownerUnresolved && !connectionId
-      ? JSON.stringify([workspaceId, runtimeEnvironmentId, worktreePath])
-      : undefined
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
   const panelSearchShortcut = useOptionalShortcutLabel('page.search')
   const globalSearchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
@@ -108,20 +97,6 @@ export function FileExplorerToolbar({
       >
         {repoName}
       </span>
-      {svnRoot && svnKey && (
-        <Button variant="ghost" size="xs" onClick={() => setSvnWorkspace(svnKey)}>
-          SVN
-        </Button>
-      )}
-      {workspaceId && svnKey && svnWorkspace === svnKey && (
-        <SvnBoard.WithFallback
-          fallback={null}
-          workspaceId={workspaceId}
-          directory={worktreePath}
-          environmentId={runtimeEnvironmentId ?? null}
-          onClose={() => setSvnWorkspace(undefined)}
-        />
-      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -230,11 +205,6 @@ export function FileExplorerToolbar({
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="min-w-[12rem]">
-          {svnKey && !svnRoot && (
-            <DropdownMenuItem onSelect={() => setSvnWorkspace(svnKey)}>
-              {t('svn.title', 'SVN working copy')}
-            </DropdownMenuItem>
-          )}
           <DropdownMenuCheckboxItem
             checked={compactFolders}
             onCheckedChange={onCompactFoldersChange}

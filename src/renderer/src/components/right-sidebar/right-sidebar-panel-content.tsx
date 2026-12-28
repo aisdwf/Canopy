@@ -8,7 +8,10 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
+import type { SvnWorkspace } from './svn/use-svn-workspace'
+
 const FinchContext = lazy(() => import('../native-chat/usage/FinchContext'))
+const SvnPanel = lazy(() => import('./svn/SvnBoard'))
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
 const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
@@ -73,6 +76,7 @@ function ExplorerPanel({
 }
 
 type RightSidebarPanelContentProps = {
+  svnWorkspace?: SvnWorkspace
   effectiveTab: ActiveRightSidebarTab
   tabTitle: string | undefined
   rightSidebarOpen: boolean
@@ -81,6 +85,7 @@ type RightSidebarPanelContentProps = {
 }
 
 export function RightSidebarPanelContent({
+  svnWorkspace,
   effectiveTab,
   tabTitle,
   rightSidebarOpen,
@@ -102,7 +107,13 @@ export function RightSidebarPanelContent({
     >
       {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
       {effectiveTab === 'source-control' &&
-        (isFolderWorkspace ? (
+        (svnWorkspace ? (
+          <SvnPanel.WithFallback
+            key={JSON.stringify(svnWorkspace)}
+            {...svnWorkspace}
+            {...loading}
+          />
+        ) : isFolderWorkspace ? (
           rightSidebarOpen && <FolderWorkspaceSourceControl.WithFallback {...loading} />
         ) : (
           <SourceControl.WithFallback {...loading} />

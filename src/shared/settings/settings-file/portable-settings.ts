@@ -40,6 +40,7 @@ const PORTABLE_SETTING_CHECKS = {
   reduceVisualEffects: bool,
   showTitlebarAppName: bool,
   showTasksButton: bool,
+  showSvnButton: bool,
   showAutomationsButton: bool,
   showArtifactsButton: bool,
   showSkillsButton: bool,

@@ -149,6 +149,13 @@ const api = {
   gh: ghApi,
   hostedReview: hostedReviewApi,
   gl: glApi,
+  svnBoard: {
+    list: () => ipcRenderer.invoke('svnBoard:list'),
+    save: (project) => ipcRenderer.invoke('svnBoard:save', project),
+    remove: (id) => ipcRenderer.invoke('svnBoard:remove', id),
+    log: (id, before) => ipcRenderer.invoke('svnBoard:log', id, before),
+    diff: (id, revision, file) => ipcRenderer.invoke('svnBoard:diff', id, revision, file)
+  },
   giteaBoard: {
     issue: (action, scope) => ipcRenderer.invoke('giteaBoard:issue', action, scope),
     labels: (scope, id) => ipcRenderer.invoke('giteaBoard:labels', scope, id),

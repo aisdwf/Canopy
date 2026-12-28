@@ -84,6 +84,13 @@ export function registerLazySetupIpcHandlers(
 ): void {
   registerLazyCliHandlers()
   registerLazyIpcHandleGroup(
+    ['svnBoard:list', 'svnBoard:save', 'svnBoard:remove', 'svnBoard:log', 'svnBoard:diff'],
+    async (ipc) => {
+      const { registerSvnBoard } = await import('../svn-board')
+      registerSvnBoard(ipc)
+    }
+  )
+  registerLazyIpcHandleGroup(
     [
       'giteaBoard:issue',
       'giteaBoard:labels',

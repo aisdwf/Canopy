@@ -164,7 +164,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         get().recordViewVisit(detailEntry)
       }
       // Recorded before the view changes, so it can tell a re-entry into the mounted page.
-      if (options.inPage !== true) {
+      if (!data.svnBoard && options.inPage !== true) {
         get().recordTaskOpenAct(data.taskSource)
       }
       set((state) => ({
@@ -173,6 +173,9 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
           state.activeView === 'tasks' ? state.previousViewBeforeTasks : state.activeView,
         taskPageData: data
       }))
+      if (data.svnBoard) {
+        return
+      }
       // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
       const state = get()
       const resolvedSource = taskPageShownSource(state, data.taskSource)

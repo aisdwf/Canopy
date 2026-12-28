@@ -81,6 +81,14 @@ export function AppearanceSidebarAdvancedSettings({
         />
       </SearchableSetting>
 
+      <SearchableSetting title={t('svn.showButton', 'Show SVN board button')}>
+        <SettingsSwitchRow
+          label={t('svn.showButton', 'Show SVN board button')}
+          checked={settings.showSvnButton !== false}
+          onChange={() => updateSettings({ showSvnButton: settings.showSvnButton === false })}
+        />
+      </SearchableSetting>
+
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.7be0027489', 'Show Automations button')}
         description={sidebarEntries[1]?.description}

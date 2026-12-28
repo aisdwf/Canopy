@@ -10,6 +10,7 @@ export const SvnOperation = lazyZodSchema(() =>
     z.strictObject({ action: z.literal('diff'), path: file() }),
     z.strictObject({ action: z.literal('add'), paths: files() }),
     z.strictObject({ action: z.literal('update') }),
+    z.strictObject({ action: z.literal('revert'), paths: files() }),
     z.strictObject({
       action: z.literal('commit'),
       paths: files(),
@@ -23,7 +24,7 @@ export const SvnParams = lazyZodSchema(() =>
   z.strictObject({
     worktree: z.string().min(1),
     expectedPath: z.string().optional(),
-    operation: SvnOperation,
+    operation: z.union([SvnOperation, z.strictObject({ action: z.literal('detect') })]),
     confirmed: z.literal(true).optional()
   })
 )
@@ -43,6 +44,10 @@ export function canCommit(entry: SvnEntry): boolean {
   )
 }
 
+export function canRevert(entry: SvnEntry): boolean {
+  return canCommit(entry) || (entry.item === 'missing' && !entry.conflicted)
+}
+
 export type SvnStatus = {
   action: 'status'
   directory: string
@@ -54,4 +59,4 @@ export type SvnStatus = {
 export type SvnResult =
   | SvnStatus
   | { action: 'diff'; path: string; diff: string }
-  | { action: 'update' | 'commit' | 'add'; paths: string[]; output: string }
+  | { action: 'update' | 'commit' | 'add' | 'revert'; paths: string[]; output: string }

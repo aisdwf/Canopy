@@ -1,3 +1,4 @@
+import { useSvnWorkspace, type SvnWorkspace } from '../svn/use-svn-workspace'
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
@@ -44,6 +45,7 @@ import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
+  svnWorkspace?: SvnWorkspace
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
@@ -111,6 +113,8 @@ export function useRightSidebarActivityItems({
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
+  const svnWorkspace = useSvnWorkspace(isFolder && !bot ? activeWorktreeId : null)
+  const isSvn = !!svnWorkspace
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
@@ -179,7 +183,9 @@ export function useRightSidebarActivityItems({
       })
     }
     return [
-      ...builtInItems,
+      ...builtInItems.map((item) =>
+        isSvn && item.id === 'source-control' ? { ...item, title: 'SVN', gitOnly: false } : item
+      ),
       // Append plugin tabs to preserve built-in navigation positions. Checked against every built-in
       // label, not only the visible ones, so a plugin tab's name never depends on what is shown.
       ...getPluginPanelActivityItems(
@@ -194,6 +200,7 @@ export function useRightSidebarActivityItems({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
     hasFinchChat,
+    isSvn,
     checksShortcut,
     explorerShortcut,
     pluginPanelErrors,
@@ -240,6 +247,7 @@ export function useRightSidebarActivityItems({
   const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
 
   return {
+    svnWorkspace,
     visibleItems,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,

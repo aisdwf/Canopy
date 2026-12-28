@@ -38,6 +38,7 @@ import type { GithubAccountApi } from './api/github/github-account-api'
 import type { GithubPullRequestApi } from './api/github/github-pull-request-api'
 import type { GithubWorkItemApi } from './api/github/github-work-item-api'
 import type { GitLabApi } from './api/gitlab/gitlab-api'
+import type { SvnBoardApi } from '../shared/source-control/svn-board'
 import type { GiteaBoardApi } from '../shared/source-control/gitea-board'
 import type { BitbucketApi, HostedReviewApi } from './api/hosted-review/hosted-review-api'
 import type { JiraApi } from './api/work-items/jira-api'
@@ -129,6 +130,7 @@ export type PreloadApi = {
   gh: Merged<GithubPullRequestApi & GithubWorkItemApi & GithubAccountApi>
   hostedReview: HostedReviewApi
   gl: GitLabApi
+  svnBoard: SvnBoardApi
   giteaBoard: GiteaBoardApi
   bitbucket: BitbucketApi
   linear: LinearApi

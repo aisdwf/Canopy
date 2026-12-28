@@ -1,15 +1,14 @@
+import { svnCommand } from './command'
 import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parser } from 'sax'
-import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
-import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 import {
   canCommit,
+  canRevert,
   type SvnEntry,
   type SvnOperation,
   type SvnResult
 } from '../../shared/rpc-contract/source-control/svn-params'
-import { execFileCapture } from '../git/command-runner/process-capture/exec-file-capture'
 
 function parseSvnStatus(xml: string): SvnEntry[] {
   const entries: SvnEntry[] = []
@@ -63,10 +62,6 @@ function parseInfo(xml: string) {
   return { fileCount, url: url.replace(/(:\/\/)[^/]*@/, '$1'), revision }
 }
 
-function decode(value: unknown): string {
-  return Buffer.isBuffer(value) ? decodeWindowsShellOutput(value) : String(value ?? '')
-}
-
 function relativePath(path: string) {
   return process.platform === 'win32' ? path.replaceAll('\\', '/') : path
 }
@@ -98,6 +93,25 @@ async function checkPath(directory: string, path: string) {
   }
 }
 
+export async function detectSvn(directory: string, signal?: AbortSignal): Promise<boolean> {
+  // Modern SVN keeps one database at the root, even when opening a versioned subdirectory.
+  for (let path = directory; ; path = dirname(path)) {
+    signal?.throwIfAborted()
+    const database = await lstat(join(path, '.svn', 'wc.db')).catch(() => null)
+    if (database?.isFile()) {
+      if (path === directory) {
+        return true
+      }
+      const svn = await svnCommand(directory, signal)
+      const { text } = await svn(['info', '--show-item', 'wc-root', '--', '.'])
+      return Boolean(text.trim())
+    }
+    if (path === dirname(path)) {
+      return false
+    }
+  }
+}
+
 const writes = new Set<string>()
 
 export async function runSvn(
@@ -105,41 +119,7 @@ export async function runSvn(
   operation: SvnOperation,
   signal?: AbortSignal
 ): Promise<SvnResult> {
-  const executable = await resolveCommandOnLocalPath(
-    process.platform === 'win32' ? 'svn.exe' : 'svn'
-  )
-  if (!executable) {
-    throw new Error('找不到 svn。请在工作区主机安装 Subversion 命令行工具并加入 PATH。')
-  }
-  const svn = async (args: string[], stdin?: string) => {
-    try {
-      const { stdout, stderr } = await execFileCapture(
-        executable,
-        ['--non-interactive', '--no-auth-cache', ...args],
-        {
-          cwd: directory,
-          windowsHide: true,
-          timeout: 60000,
-          maxBuffer: 8 * 1024 * 1024,
-          signal,
-          stdin,
-          encoding: null,
-          terminationBarrier: true
-        }
-      )
-      return { text: decode(stdout), warnings: decode(stderr).trim() }
-    } catch (error) {
-      signal?.throwIfAborted()
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        throw new Error('找不到 SVN 命令或工作副本目录。')
-      }
-      const detail = error instanceof Error && 'stderr' in error ? decode(error.stderr).trim() : ''
-      if (/E155007|W155007/.test(detail)) {
-        throw new Error('当前目录不是 SVN 工作副本，请打开已检出的文件夹。')
-      }
-      throw new Error(detail || 'SVN 操作超时、输出过大或执行失败。请刷新状态后再试。')
-    }
-  }
+  const svn = await svnCommand(directory, signal)
   async function status() {
     const { text, warnings } = await svn(['status', '--xml', '--ignore-externals', '--', '.'])
     if (warnings) {
@@ -180,21 +160,22 @@ export async function runSvn(
       args = ['update', '--ignore-externals', '--accept', 'postpone', '--', '.']
     } else {
       const entries = new Map((await status()).map((entry) => [entry.path, entry]))
+      const eligible = action === 'revert' ? canRevert : canCommit
       for (const path of paths) {
         await checkPath(directory, path)
         const entry = entries.get(path)
-        if (!entry || (action === 'add' ? entry.item !== 'unversioned' : !canCommit(entry))) {
+        if (!entry || (action === 'add' ? entry.item !== 'unversioned' : !eligible(entry))) {
           throw new Error(`文件状态已变化或不支持此操作，请刷新后重新选择：${path}`)
         }
       }
       // A deleted directory includes its entire subtree even with --depth empty.
       const removals = paths.filter((path) =>
-        ['deleted', 'replaced'].includes(entries.get(path)?.item ?? '')
+        ['deleted', 'replaced', 'missing'].includes(entries.get(path)?.item ?? '')
       )
       if (removals.length) {
         const kinds = await svn(['info', '--xml', '--', ...removals.map((path) => `./${path}@`)])
         if (kinds.warnings || parseInfo(kinds.text).fileCount !== removals.length) {
-          throw new Error('删除或替换目录会递归提交子项，请使用 SVN 客户端单独处理。')
+          throw new Error('此操作可能影响整个目录，请使用 SVN 客户端单独处理。')
         }
       }
       args = [action, '--depth', 'empty']

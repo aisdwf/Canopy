@@ -5,6 +5,7 @@ import {
   BookOpen,
   CalendarClock,
   Files,
+  History,
   Layers,
   List,
   PanelLeftDashed,
@@ -222,6 +223,8 @@ export function AppRail({
   // The list rows' labels and icons, so the rail reads the same.
   const destinationLabel = (id: AppRailDestinationId): string => {
     switch (id) {
+      case 'svn':
+        return t('svn.board', 'SVN board')
       case 'tasks':
         return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
       case 'automations':
@@ -246,6 +249,8 @@ export function AppRail({
     switch (id) {
       case 'tasks':
         return <List {...props} />
+      case 'svn':
+        return <History {...props} />
       case 'automations':
         return <CalendarClock {...props} />
       case 'artifacts':
