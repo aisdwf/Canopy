@@ -2,7 +2,8 @@ import type { AgentSessionRequestSnapshot } from './agent-session/conversation-c
 import type {
   HarnessSessionSaveInput,
   HarnessSessionSummary,
-  HarnessStoredSession
+  HarnessStoredSession,
+  HarnessTitleSource
 } from './harness-history'
 
 export const harnessTools = ['ls', 'find', 'grep', 'read', 'write', 'edit', 'shell'] as const
@@ -28,7 +29,7 @@ export function availableHarnessTools(
 }
 
 export type WorkflowTool = 'set_task_stage' | 'get_issue' | 'update_issue' | 'prepare_pr'
-export type SessionTool = HarnessTool | WorkflowTool | 'svn'
+export type SessionTool = HarnessTool | WorkflowTool | 'svn' | 'set_title'
 export type HarnessWorkflow = {
   tools: WorkflowTool[]
   instructions?: string
@@ -135,5 +136,10 @@ export type HarnessApi = {
   listSessions: (scopePaths?: readonly string[]) => Promise<HarnessSessionSummary[]>
   loadSession: (sessionId: string) => Promise<HarnessStoredSession | null>
   saveSession: (input: HarnessSessionSaveInput) => Promise<HarnessSessionSummary | null>
+  renameSession: (
+    sessionId: string,
+    title: string,
+    source?: HarnessTitleSource
+  ) => Promise<HarnessSessionSummary | null>
   deleteSession: (sessionId: string) => Promise<boolean>
 }

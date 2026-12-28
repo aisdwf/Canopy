@@ -1,7 +1,10 @@
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { HarnessApi, HarnessInput, HarnessRequest } from '../../shared/harness'
-import type { HarnessSessionSaveInput } from '../../shared/harness-history'
+import type {
+  HarnessSessionSaveInput,
+  HarnessTitleSource
+} from '../../shared/harness-history'
 import { isFullTrustWindowSender } from '../window/app-window-registry'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { readConfig, saveConfig, summary } from './config'
@@ -11,6 +14,7 @@ import {
   deleteHarnessSession,
   listHarnessSessions,
   loadHarnessSession,
+  renameHarnessSession,
   saveHarnessSession
 } from './history'
 
@@ -96,6 +100,11 @@ export function registerHarnessHandlers(ipc: IpcHandleRegistrar): void {
   handle('harness:loadSession', (_event, sessionId: string) => loadHarnessSession(sessionId))
   handle('harness:saveSession', (_event, input: HarnessSessionSaveInput) =>
     saveHarnessSession(input)
+  )
+  handle(
+    'harness:renameSession',
+    (_event, sessionId: string, title: string, source?: HarnessTitleSource) =>
+      renameHarnessSession(sessionId, title, source)
   )
   handle('harness:deleteSession', (_event, sessionId: string) => deleteHarnessSession(sessionId))
 }

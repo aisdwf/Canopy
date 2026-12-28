@@ -5,6 +5,15 @@ export const HARNESS_SESSIONS_CHANGED_EVENT = 'canopy:harness-sessions-changed'
 export const HARNESS_PERMISSION_MODES = ['ask', 'auto', 'full-access'] as const
 export type HarnessPermissionMode = (typeof HARNESS_PERMISSION_MODES)[number]
 
+export const HARNESS_TITLE_SOURCES = ['auto', 'model', 'user', 'agent'] as const
+export type HarnessTitleSource = (typeof HARNESS_TITLE_SOURCES)[number]
+
+export type HarnessMessageTiming = {
+  elapsedMs: number
+  tokensPerSecond: number | null
+  finishedAt?: number
+}
+
 const HARNESS_SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isValidHarnessSessionId(value: string): boolean {
@@ -19,6 +28,7 @@ export type HarnessSessionPreviewMessage = {
 export type HarnessSessionSummary = {
   sessionId: string
   title: string
+  titleSource?: HarnessTitleSource
   workspace: string
   worktreeId: string
   executionHostId: string
@@ -36,10 +46,13 @@ export type HarnessStoredSession = HarnessSessionSummary & {
   thinking?: ThinkingMode
   permissionMode: HarnessPermissionMode
   messages: HarnessMessage[]
+  timings?: (HarnessMessageTiming | null)[]
 }
 
 export type HarnessSessionSaveInput = {
   sessionId: string
+  title?: string
+  titleSource?: HarnessTitleSource
   workspace: string
   worktreeId: string
   executionHostId: string
@@ -49,6 +62,7 @@ export type HarnessSessionSaveInput = {
   thinking?: ThinkingMode
   permissionMode: HarnessPermissionMode
   messages: HarnessMessage[]
+  timings?: (HarnessMessageTiming | null)[]
 }
 
 const MAX_TITLE_LENGTH = 120
@@ -61,6 +75,10 @@ function compactText(value: string, maxLength: number): string {
     return normalized
   }
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`
+}
+
+export function normalizeHarnessSessionTitle(value: string): string {
+  return compactText(value.replace(/^["'“”‘’]+|["'“”‘’]+$/g, ''), MAX_TITLE_LENGTH)
 }
 
 export function deriveHarnessSessionTitle(messages: readonly HarnessMessage[]): string {

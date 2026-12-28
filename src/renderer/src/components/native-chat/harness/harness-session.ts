@@ -20,7 +20,14 @@ import {
   type HarnessSnapshot,
   type ThinkingMode
 } from '../../../../../shared/harness'
-import { persistHarnessSession } from './harness-session-persistence'
+import {
+  normalizeHarnessSessionTitle,
+  type HarnessTitleSource
+} from '../../../../../shared/harness-history'
+import {
+  persistHarnessSession,
+  renameHarnessSessionTitle
+} from './harness-session-persistence'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   bounded,
@@ -31,6 +38,8 @@ import {
 import type { HarnessChange } from './harness-rewind'
 
 type Session = {
+  title?: string
+  titleSource?: HarnessTitleSource
   modelId?: string
   thinking?: ThinkingMode
   permissionMode: HarnessPermissionMode
@@ -96,6 +105,55 @@ function requestApproval(store: SessionStore, description: string): Promise<bool
     }
     store.setState({ approval: { description, answer } })
   })
+}
+
+function summarizeFirstMessageTitle(args: {
+  sessionId: string
+  store: SessionStore
+  model: HarnessModel
+  revision: string
+  workspace: string
+  firstUserMessage: string
+  localWorkspace: boolean
+}): void {
+  const api = window.api.harness
+  if (!api?.complete) {
+    return
+  }
+  const prompt = [
+    '请把下面用户的第一条消息总结为一个简短的会话标题。',
+    '要求：只输出标题本身，不要引号、句号或解释；中文不超过 18 字，英文不超过 8 个单词。',
+    '',
+    args.firstUserMessage.slice(0, 1000)
+  ].join('\n')
+  void api
+    .complete({
+      requestId: createNonSecureContextUuid(),
+      workspace: args.workspace,
+      modelId: args.model.id,
+      revision: args.revision,
+      localWorkspace: args.localWorkspace,
+      finishWithResults: true,
+      thinking: 'nothink',
+      messages: [{ role: 'user', content: prompt }]
+    })
+    .then(async (reply) => {
+      const current = args.store.getState()
+      if (current.titleSource && current.titleSource !== 'auto') {
+        return
+      }
+      const candidate = normalizeHarnessSessionTitle(reply.content?.split('\n')[0] ?? '')
+      if (!candidate || candidate.length > 60) {
+        return
+      }
+      await renameHarnessSessionTitle({
+        sessionId: args.sessionId,
+        title: candidate,
+        source: 'model',
+        store: args.store
+      })
+    })
+    .catch(() => {})
 }
 
 export async function sendTurn(
@@ -203,9 +261,22 @@ export async function sendTurn(
         const timings = store.getState().timings.slice()
         timings[messages.length - 1] = {
           elapsedMs: performance.now() - startedAt,
-          tokensPerSecond: inferenceMetrics(snapshot).speed
+          tokensPerSecond: inferenceMetrics(snapshot).speed,
+          finishedAt: Date.now()
         }
         update({ messages, timings, snapshot, partial: '' })
+        const currentTitleSource = store.getState().titleSource
+        if (prior.length === 0 && (!currentTitleSource || currentTitleSource === 'auto')) {
+          summarizeFirstMessageTitle({
+            sessionId,
+            store,
+            model,
+            revision,
+            workspace: root,
+            firstUserMessage: draft.trim(),
+            localWorkspace
+          })
+        }
         return
       }
       update({ messages, snapshot, partial: '' })
@@ -238,10 +309,20 @@ export async function sendTurn(
             files,
             enabled: [
               ...enabled,
+              'set_title',
               ...(workflow?.tools ?? []),
               ...(svnWorkingCopy ? ['svn' as const] : [])
             ],
             permissionMode: permission,
+            onSetTitle: async (title) => {
+              const next = await renameHarnessSessionTitle({
+                sessionId,
+                title,
+                source: 'agent',
+                store
+              })
+              return next ? `标题已更新为：${next}` : '标题不能为空'
+            },
             onChange: (change) =>
               update((state) => ({
                 changes: [...state.changes, { ...change, turn: prior.length, files }]

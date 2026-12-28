@@ -46,6 +46,8 @@
     "workspace": "Select a workspace",
     "settings": "{{agent}} models and tools",
     "models": "Finch models",
+    "openFinch": "New {{name}} chat",
+    "renameFailed": "Couldn't rename the session",
     "invalidUrl": "Enter an HTTP(S) base URL without credentials, query or fragment.",
     "credentials": "Reopen settings to reload the saved gateway key.",
     "timeout": "The gateway timed out. Retry or enter a model ID manually.",

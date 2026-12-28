@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronRight, MessageSquare, Play, Trash2 } from 'lucide-react'
+import { ChevronRight, MessageSquare, Pencil, Play, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -24,8 +24,10 @@ import { normalizeRuntimePathForComparison } from '../../../../../../shared/file
 import type { AiVaultScope } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   HARNESS_SESSIONS_CHANGED_EVENT,
+  normalizeHarnessSessionTitle,
   type HarnessSessionSummary
 } from '../../../../../../shared/harness-history'
+import { syncOpenHarnessTabTitles } from '@/components/native-chat/harness/harness-session-persistence'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { SessionTime } from '../session-list/ai-vault-session-time'
@@ -112,6 +114,8 @@ export function FinchSessionHistorySection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
+  const [editingTitle, setEditingTitle] = useState('')
   const allWorktrees = useAllWorktrees()
   const activeWorktree = useMemo(
     () => allWorktrees.find((item) => item.id === activeWorktreeId) ?? null,
@@ -199,6 +203,30 @@ export function FinchSessionHistorySection({
     })
   }
 
+  const startRename = (session: HarnessSessionSummary): void => {
+    setEditingSessionId(session.sessionId)
+    setEditingTitle(session.title)
+  }
+
+  const commitRename = async (session: HarnessSessionSummary): Promise<void> => {
+    const next = normalizeHarnessSessionTitle(editingTitle)
+    setEditingSessionId(null)
+    if (!next || next === session.title) {
+      return
+    }
+    const api = window.api.harness
+    if (!api?.renameSession) {
+      return
+    }
+    try {
+      await api.renameSession(session.sessionId, next, 'user')
+      syncOpenHarnessTabTitles(session.sessionId, next)
+      window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
+    } catch {
+      toast.error(t('myHarness.renameFailed', "Couldn't rename the session"))
+    }
+  }
+
   const deleteSession = async (session: HarnessSessionSummary): Promise<void> => {
     const api = window.api.harness
     if (!api?.deleteSession) {
@@ -273,10 +301,53 @@ export function FinchSessionHistorySection({
                 className="group/session-row flex w-full min-w-0 cursor-pointer flex-col border-b border-sidebar-border px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-sidebar-accent/55 focus-visible:bg-sidebar-accent/55 focus-visible:outline-none"
               >
                 <div className="flex min-w-0 items-center gap-1">
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-foreground">
-                    {session.title}
-                  </span>
+                  {editingSessionId === session.sessionId ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={editingTitle}
+                      onChange={(event) => setEditingTitle(event.target.value)}
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => {
+                        event.stopPropagation()
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          void commitRename(session)
+                        } else if (event.key === 'Escape') {
+                          event.preventDefault()
+                          setEditingSessionId(null)
+                        }
+                      }}
+                      onBlur={() => void commitRename(session)}
+                      aria-label={t('common.rename', 'Rename')}
+                      className="h-5 min-w-0 flex-1 rounded border border-input bg-background px-1.5 text-[13px] font-medium leading-5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-foreground">
+                      {session.title}
+                    </span>
+                  )}
                   <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/session-row:opacity-100 group-focus-within/session-row:opacity-100">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-6"
+                          aria-label={t('common.rename', 'Rename')}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            startRename(session)
+                          }}
+                        >
+                          <Pencil className="size-3" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" sideOffset={4}>
+                        {t('common.rename', 'Rename')}
+                      </TooltipContent>
+                    </Tooltip>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button

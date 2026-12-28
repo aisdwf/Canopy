@@ -1,8 +1,11 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import { useAppStore } from '@/store/index'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   HARNESS_SESSIONS_CHANGED_EVENT,
-  type HarnessSessionSaveInput
+  normalizeHarnessSessionTitle,
+  type HarnessSessionSaveInput,
+  type HarnessTitleSource
 } from '../../../../../shared/harness-history'
 import type { SessionStore } from './harness-session'
 
@@ -12,6 +15,45 @@ function emitHarnessSessionsChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
   }
+}
+
+export function syncOpenHarnessTabTitles(sessionId: string, title: string): void {
+  const normalized = normalizeHarnessSessionTitle(title)
+  if (!normalized) {
+    return
+  }
+  const state = useAppStore.getState()
+  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
+    for (const tab of tabs) {
+      if (tab.agentSessionAgent === 'harness' && tab.entityId === sessionId) {
+        if (tab.label !== normalized) {
+          state.setTabLabel(tab.id, normalized)
+        }
+      }
+    }
+  }
+}
+
+export async function renameHarnessSessionTitle(args: {
+  sessionId: string
+  title: string
+  source?: HarnessTitleSource
+  store?: SessionStore
+}): Promise<string | null> {
+  const normalized = normalizeHarnessSessionTitle(args.title)
+  if (!normalized) {
+    return null
+  }
+  const source: HarnessTitleSource = args.source ?? 'user'
+  args.store?.setState({ title: normalized, titleSource: source })
+  syncOpenHarnessTabTitles(args.sessionId, normalized)
+  const api = window.api.harness
+  if (!api?.renameSession) {
+    return normalized
+  }
+  const updated = await api.renameSession(args.sessionId, normalized, source)
+  emitHarnessSessionsChanged()
+  return updated?.title ?? normalized
 }
 
 export function persistHarnessSession(args: {
@@ -29,6 +71,8 @@ export function persistHarnessSession(args: {
   const state = args.store.getState()
   const payload: HarnessSessionSaveInput = {
     sessionId: args.sessionId,
+    ...(state.title ? { title: state.title } : {}),
+    ...(state.titleSource ? { titleSource: state.titleSource } : {}),
     workspace: root,
     worktreeId: args.worktree.id,
     executionHostId: args.executionHostId ?? args.worktree.hostId ?? 'local',
@@ -38,12 +82,16 @@ export function persistHarnessSession(args: {
     modelName: args.modelName,
     thinking: state.thinking,
     permissionMode: state.permissionMode,
-    messages: state.messages
+    messages: state.messages,
+    timings: state.timings.map((item) => item ?? null)
   }
   const previous = saveQueues.get(args.sessionId) ?? Promise.resolve()
   const next = previous
     .then(() => api.saveSession(payload))
-    .then(() => {
+    .then((saved) => {
+      if (saved?.title && !args.store.getState().title) {
+        args.store.setState({ title: saved.title, titleSource: saved.titleSource })
+      }
       emitHarnessSessionsChanged()
     })
     .catch((error) => {
@@ -75,12 +123,18 @@ export async function hydrateHarnessSession(sessionId: string, store: SessionSto
       return
     }
     store.setState({
+      title: saved.title,
+      titleSource: saved.titleSource,
       modelId: saved.modelId,
       thinking: saved.thinking,
       permissionMode: saved.permissionMode,
       messages: saved.messages,
+      timings: saved.timings?.map((item) => item ?? undefined) ?? [],
       epoch: current.epoch + 1
     })
+    if (saved.title && saved.title !== 'Finch') {
+      syncOpenHarnessTabTitles(sessionId, saved.title)
+    }
   } catch (error) {
     console.warn('[harness] failed to load session', error)
   } finally {

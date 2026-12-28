@@ -55,7 +55,9 @@ export function SplitPaneLanding({
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
-  const [selected, setSelected] = useState('terminal')
+  const [selected, setSelected] = useState(() =>
+    canOpenHarnessChat(worktreeId) ? 'agent' : 'terminal'
+  )
   const selectionDuringGestureRef = useRef(selected)
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
@@ -108,13 +110,6 @@ export function SplitPaneLanding({
       .catch(showClientCreationActionError)
   }
   const actions: LandingAction[] = [
-    {
-      id: 'terminal',
-      icon: TerminalSquare,
-      label: t('components.tabGroup.splitPaneLanding.terminal', 'Terminal'),
-      shortcut: terminalShortcut,
-      onSelect: openTerminal
-    },
     canOpenHarnessChat(worktreeId)
       ? {
           id: 'agent',
@@ -124,6 +119,13 @@ export function SplitPaneLanding({
           onSelect: () => openHarnessChat(worktreeId, groupId)
         }
       : null,
+    {
+      id: 'terminal',
+      icon: TerminalSquare,
+      label: t('components.tabGroup.splitPaneLanding.terminal', 'Terminal'),
+      shortcut: terminalShortcut,
+      onSelect: openTerminal
+    },
     browserEnabled
       ? {
           id: 'browser',

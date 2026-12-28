@@ -13,5 +13,7 @@ export const harnessApi: HarnessApi = {
   listSessions: (scopePaths) => ipcRenderer.invoke('harness:listSessions', scopePaths),
   loadSession: (sessionId) => ipcRenderer.invoke('harness:loadSession', sessionId),
   saveSession: (input) => ipcRenderer.invoke('harness:saveSession', input),
+  renameSession: (sessionId, title, source) =>
+    ipcRenderer.invoke('harness:renameSession', sessionId, title, source),
   deleteSession: (sessionId) => ipcRenderer.invoke('harness:deleteSession', sessionId)
 }

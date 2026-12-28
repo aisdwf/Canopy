@@ -79,7 +79,7 @@ export function harnessTranscript(
       role: message.role,
       source: 'transcript',
       transcriptOrder: index,
-      timestamp: null,
+      timestamp: timings[index]?.finishedAt ?? null,
       responseTiming: timings[index],
       blocks: blocks(message)
     }))

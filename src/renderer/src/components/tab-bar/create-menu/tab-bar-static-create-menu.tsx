@@ -206,8 +206,8 @@ export function TabBarStaticCreateMenu({
           ...simulatorItems
         ]
       : [
-          ...terminalItems,
           ...agentItems,
+          ...terminalItems,
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,

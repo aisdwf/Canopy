@@ -85,7 +85,7 @@ export function NativeChatAgentControls({
         <span className="text-xs whitespace-nowrap text-chat-foreground-faint tabular-nums">
           {(responseTiming.elapsedMs / 1000).toFixed(1)}s
           {responseTiming.tokensPerSecond != null &&
-            ` · ${responseTiming.tokensPerSecond.toFixed(1)} TPS`}
+            ` · ${responseTiming.tokensPerSecond.toFixed(1)} token/s`}
         </span>
       )}
     </div>

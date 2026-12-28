@@ -39,6 +39,8 @@ export function harnessSystemEntries(
       `操作系统 ${process.platform === 'win32' ? 'Windows' : process.platform}`,
     tools.includes('shell') &&
       `Shell ${process.platform === 'win32' ? 'Windows PowerShell' : '/bin/sh'}`,
+    tools.includes('set_title') &&
+      '当用户明确要求设置或修改当前会话标题时，调用 set_title；日常对话不要主动改标题。',
     `可用工具 ${request.finishWithResults ? '无' : tools.join(', ') || '无'}`
   ]
     .filter(Boolean)

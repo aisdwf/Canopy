@@ -9,10 +9,13 @@ import {
   deriveHarnessPreviewMessages,
   deriveHarnessSessionTitle,
   HARNESS_PERMISSION_MODES,
+  HARNESS_TITLE_SOURCES,
   isValidHarnessSessionId,
+  normalizeHarnessSessionTitle,
   type HarnessSessionSaveInput,
   type HarnessSessionSummary,
-  type HarnessStoredSession
+  type HarnessStoredSession,
+  type HarnessTitleSource
 } from '../../shared/harness-history'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 
@@ -46,10 +49,20 @@ const harnessMessageSchema = lazyZodSchema(() =>
   ])
 )
 
+const timingSchema = lazyZodSchema(() =>
+  z.object({
+    elapsedMs: z.number().nonnegative(),
+    tokensPerSecond: z.number().nonnegative().nullable(),
+    finishedAt: z.number().nonnegative().optional()
+  })
+)
+
 // Explicit fields prevent API keys, base URLs, headers or config revisions from entering history.
 const saveInputSchema = lazyZodSchema(() =>
   z.object({
     sessionId: z.string().refine(isValidHarnessSessionId, 'Invalid session ID'),
+    title: z.string().optional(),
+    titleSource: z.enum(HARNESS_TITLE_SOURCES).optional(),
     workspace: z.string().min(1),
     worktreeId: z.string().min(1),
     executionHostId: z.string().min(1),
@@ -58,7 +71,8 @@ const saveInputSchema = lazyZodSchema(() =>
     modelName: z.string().optional(),
     thinking: z.enum(thinkingModes).optional(),
     permissionMode: z.enum(HARNESS_PERMISSION_MODES),
-    messages: z.array(harnessMessageSchema)
+    messages: z.array(harnessMessageSchema),
+    timings: z.array(timingSchema.nullable()).optional()
   })
 )
 
@@ -67,6 +81,7 @@ const storedSessionSchema = lazyZodSchema(() =>
     version: z.literal(1),
     sessionId: z.string().refine(isValidHarnessSessionId, 'Invalid session ID'),
     title: z.string(),
+    titleSource: z.enum(HARNESS_TITLE_SOURCES).optional(),
     workspace: z.string().min(1),
     worktreeId: z.string().min(1),
     executionHostId: z.string().min(1),
@@ -84,7 +99,8 @@ const storedSessionSchema = lazyZodSchema(() =>
         text: z.string()
       })
     ),
-    messages: z.array(harnessMessageSchema)
+    messages: z.array(harnessMessageSchema),
+    timings: z.array(timingSchema.nullable()).optional()
   })
 )
 
@@ -106,6 +122,7 @@ function toSummary(session: HarnessStoredSession): HarnessSessionSummary {
     thinking: _t,
     permissionMode: _p,
     messages: _msg,
+    timings: _timings,
     ...rest
   } = session
   return rest
@@ -136,10 +153,28 @@ export async function saveHarnessSession(
     }
     const existing = await readStoredSessionFile(filePath)
     const now = new Date().toISOString()
+    const inputTitle = parsed.title ? normalizeHarnessSessionTitle(parsed.title) : ''
+    const keepExistingTitle =
+      existing &&
+      existing.titleSource &&
+      existing.titleSource !== 'auto' &&
+      (!parsed.titleSource || parsed.titleSource === 'auto')
+    const title = inputTitle && parsed.titleSource && parsed.titleSource !== 'auto'
+      ? inputTitle
+      : keepExistingTitle
+        ? existing.title
+        : inputTitle || deriveHarnessSessionTitle(parsed.messages)
+    const titleSource: HarnessTitleSource =
+      inputTitle && parsed.titleSource && parsed.titleSource !== 'auto'
+        ? parsed.titleSource
+        : keepExistingTitle
+          ? existing.titleSource!
+          : 'auto'
     const record: HarnessStoredSession = {
       version: 1,
       sessionId: parsed.sessionId,
-      title: deriveHarnessSessionTitle(parsed.messages),
+      title,
+      titleSource,
       workspace: parsed.workspace,
       worktreeId: parsed.worktreeId,
       executionHostId: parsed.executionHostId,
@@ -152,7 +187,37 @@ export async function saveHarnessSession(
       updatedAt: now,
       messageCount: parsed.messages.length,
       previewMessages: deriveHarnessPreviewMessages(parsed.messages),
-      messages: parsed.messages
+      messages: parsed.messages,
+      ...(parsed.timings ? { timings: parsed.timings } : existing?.timings ? { timings: existing.timings } : {})
+    }
+    await stageCredentialFile(filePath, JSON.stringify(record), {
+      createDirectory: true,
+      durable: true
+    })
+    return toSummary(record)
+  })
+}
+
+export async function renameHarnessSession(
+  sessionId: string,
+  title: string,
+  source: HarnessTitleSource = 'user',
+  rootDir = defaultHarnessSessionsDir()
+): Promise<HarnessSessionSummary | null> {
+  const normalized = normalizeHarnessSessionTitle(title)
+  if (!normalized) {
+    throw new Error('Title cannot be empty')
+  }
+  const filePath = sessionFilePath(sessionId, rootDir)
+  return inCredentialFileOrder(filePath, async () => {
+    const existing = await readStoredSessionFile(filePath)
+    if (!existing) {
+      return null
+    }
+    const record: HarnessStoredSession = {
+      ...existing,
+      title: normalized,
+      titleSource: source
     }
     await stageCredentialFile(filePath, JSON.stringify(record), {
       createDirectory: true,

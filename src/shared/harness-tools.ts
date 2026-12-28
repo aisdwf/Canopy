@@ -97,6 +97,13 @@ export const toolSchemas = {
       .strictObject({ path: path(), oldText: z.string().min(1), newText: z.string() })
       .describe('Replace one exact, unique occurrence of oldText.')
   ),
+  set_title: lazyZodSchema(() =>
+    z
+      .strictObject({ title: z.string().trim().min(1).max(120) })
+      .describe(
+        'Rename the current Finch chat title when the user explicitly asks to set or update it.'
+      )
+  ),
   shell: lazyZodSchema(() =>
     z
       .strictObject({ command: z.string().min(1) })

@@ -63,6 +63,7 @@ export type ToolContext = {
   enabled: SessionTool[]
   permissionMode: HarnessPermissionMode
   workflow: (name: WorkflowTool, args: unknown, approve: ToolContext['approve']) => Promise<string>
+  onSetTitle?: (title: string) => Promise<string>
   signal: AbortSignal
   approve: (description: string) => Promise<boolean>
   shell: (command: string) => Promise<string>
@@ -204,6 +205,13 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
         file.matches.map((match) => `${file.relativePath}:${match.line}: ${match.lineContent}`)
       )
       return (lines.join('\n') || 'No matches') + (result.truncated ? '\n[truncated]' : '')
+    }
+    case 'set_title': {
+      const { title } = toolSchemas.set_title.parse(args)
+      if (!context.onSetTitle) {
+        throw new Error('Title updates are unavailable')
+      }
+      return context.onSetTitle(title)
     }
     case 'shell': {
       const { command } = toolSchemas.shell.parse(args)

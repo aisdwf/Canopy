@@ -46,6 +46,8 @@
     "workspace": "请选择工作区",
     "settings": "{{agent}} 模型与工具",
     "models": "Finch 模型",
+    "openFinch": "新建 {{name}} 对话",
+    "renameFailed": "无法重命名会话",
     "invalidUrl": "请输入 HTTP(S) 接口地址，不要包含凭据、查询参数或片段。",
     "credentials": "请重新打开设置，加载已保存的网关密钥。",
     "timeout": "连接网关超时。请重试或手动填写模型 ID。",

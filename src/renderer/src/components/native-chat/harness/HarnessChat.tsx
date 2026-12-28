@@ -32,6 +32,7 @@ import { groupContextEntries } from '../../../../../shared/native-chat/context-i
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../NativeChatSurface'
+import { nativeChatPaneHeader } from '../pane/actions/NativeChatPaneHeader'
 import { useNativeChatSurface } from '../use-native-chat-surface'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { createHarnessSession, sendTurn } from './harness-session'
@@ -244,6 +245,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     ) : null
   return (
     <NativeChatSurface surface={surface} working={working} className="relative">
+      {nativeChatPaneHeader(props, tab?.worktreeId ?? null, surface.appearance.colorScheme)}
       <NativeChatDockTranscript>
         <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
         {messages.length ? (

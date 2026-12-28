@@ -103,7 +103,9 @@ export function renderWorktreeSectionHeaderRow(
     toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
   // Why: repo/project/status/pinned/other-windows share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance =
-    isDirectory || canCollapseSectionHeader(row, headerWorkspaceStatus !== null)
+    isDirectory ||
+    canCollapseSectionHeader(row, headerWorkspaceStatus !== null) ||
+    (canToggle && (isRepoHeader || isProjectGroupHeader))
   const collapseAffordance = showHeaderCollapseAffordance ? (
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
