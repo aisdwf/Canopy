@@ -2,6 +2,8 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
+import { botHomes } from '../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
@@ -177,6 +179,15 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
       isBotHome: (workspaceId: string) =>
         this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
+      isBotConversation: (workspaceId: string, sessionId: string) => {
+        const bot = this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId))
+        return Boolean(
+          bot &&
+          !bot.paused &&
+          (isBotGroupMemberSession(sessionId) ||
+            botHomes(bot).some((home) => home.sessionId === sessionId))
+        )
+      },
       isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id),
       reconcileQuestion: (scope: Muted[1], sessionId: string, questionId: string | null) =>

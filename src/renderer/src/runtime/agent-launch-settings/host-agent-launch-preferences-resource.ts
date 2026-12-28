@@ -1,4 +1,6 @@
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { configuredHarnesses } from '../../../../shared/agent-launch/catalog/harness-agents'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   isRuntimeHostContactRevoked,
@@ -18,6 +20,7 @@ import {
 export type AgentLaunchPreferences = Readonly<{
   defaultTuiAgent: GlobalSettings['defaultTuiAgent'] | undefined
   disabledTuiAgents: GlobalSettings['disabledTuiAgents'] | undefined
+  configuredHarnesses?: readonly TuiAgent[]
   agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
   agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
   agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
@@ -93,6 +96,7 @@ function refresh(entry: Resource): void {
           ? {
               defaultTuiAgent: settings.defaultTuiAgent,
               disabledTuiAgents: settings.disabledTuiAgents,
+              configuredHarnesses: configuredHarnesses(settings.agentCmdOverrides),
               agentLaunchChoices: settings.agentLaunchChoices,
               agentDefaultArgs: settings.agentDefaultArgs,
               agentPermissionDefault: settings.agentPermissionDefault,

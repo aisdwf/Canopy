@@ -207,7 +207,7 @@ export function botGroupReplyMentions(
 function replyModeAudience(group: Room): string[] {
   const { replyMode } = group
   const members = roomMemberIds(group)
-  return replyMode.kind === 'all'
+  return replyMode.kind === 'all' || replyMode.kind === 'smart'
     ? members
     : replyMode.kind === 'bot' && members.includes(replyMode.botId)
       ? [replyMode.botId]
@@ -253,7 +253,13 @@ export function botGroupQuotedReplyDraft(
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
 export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
-  const mentions = roomMentions(text, group, bots)
+  return botGroupRecipients(roomMentions(text, group, bots), group).audience
+}
+
+export function botGroupRecipients(
+  mentions: BotGroupMention[],
+  group: Room
+): { audience: string[]; smartReply?: true } {
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
   }
@@ -262,13 +268,13 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
-    return targets
+    return { audience: targets }
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
-  return fallback
+  return { audience: fallback, ...(group.replyMode.kind === 'smart' ? { smartReply: true } : {}) }
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the
@@ -317,6 +323,9 @@ export function formatBotGroupAudience(
     return t('bots.groups.correctMention', 'Correct mention')
   }
   const { ids } = audience
+  if (!audience.addressed && group.replyMode.kind === 'smart') {
+    return t('bots.groups.smart', 'When relevant')
+  }
   if (!audience.addressed && group.replyMode.kind === 'all') {
     return t('bots.groups.allBots', 'All bots')
   }

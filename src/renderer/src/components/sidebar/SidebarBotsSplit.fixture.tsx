@@ -11,6 +11,7 @@ import {
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../bots/SidebarBotsSection'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
+import { AppRail } from '../app-rail/AppRail'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -82,10 +83,21 @@ function SidebarFrame(): React.JSX.Element {
   )
 }
 
-function splitAt(sidebarBotsHeight: number | null, { folded = false } = {}) {
+function splitAt(sidebarBotsHeight: number | null, { folded = false, standalone = false } = {}) {
   return defineFixture({
-    width: 300,
+    width: standalone ? 340 : 300,
     store: {
+      ...(standalone
+        ? {
+            sidebarBody: 'bots' as const,
+            settings: {
+              ...getDefaultSettings('/home/me'),
+              experimentalAppRail: true,
+              experimentalActivityCenter: true,
+              botsEnabled: true
+            }
+          }
+        : {}),
       sidebarBotsHeight,
       ...(folded ? { collapsedGroups: new Set([BOTS_GROUP_KEY]) } : {}),
       // An active row paints its full width.
@@ -102,7 +114,23 @@ function splitAt(sidebarBotsHeight: number | null, { folded = false } = {}) {
     setup: () => stubBots(BOTS),
     render: () => (
       <ConfirmationDialogProvider>
-        <SidebarFrame />
+        {standalone ? (
+          <div
+            className="flex bg-worktree-sidebar text-worktree-sidebar-foreground"
+            style={{ height: 520 }}
+          >
+            <div className="flex w-10 shrink-0 flex-col">
+              <AppRail listVisible />
+            </div>
+            <SidebarContentViewport>
+              <SidebarBotsSplit standalone projectsHidden projectsCollapsed>
+                <SidebarBotsSection standalone reorderable={false} onOpenBot={() => {}} />
+              </SidebarBotsSplit>
+            </SidebarContentViewport>
+          </div>
+        ) : (
+          <SidebarFrame />
+        )}
       </ConfirmationDialogProvider>
     )
   })
@@ -114,6 +142,7 @@ export const draggedMid = splitAt(170)
 export const draggedMax = splitAt(4000)
 /** Folded: the header row is just the title and the faces, without its controls. */
 export const folded = splitAt(170, { folded: true })
+export const conversations = splitAt(null, { standalone: true })
 
 const MANY_BOTS = [
   ...BOTS,

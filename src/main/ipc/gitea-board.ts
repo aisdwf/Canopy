@@ -1,14 +1,8 @@
-import { app } from 'electron'
-import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { boardConnectionPath, connection } from '../gitea/board-connection'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import type { GiteaConnection, GiteaIssue } from '../../shared/source-control/gitea-board'
-import {
-  credentialFileExists,
-  inCredentialFileOrder,
-  stageCredentialFile
-} from '../credentials/credential-file-io'
-import { getGiteaAuthSnapshot, getGiteaAuthConfig } from '../gitea/auth-config'
+import type { GiteaIssue } from '../../shared/source-control/gitea-board'
+import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 import {
   boardCredentials,
   boardLogin,
@@ -21,28 +15,8 @@ import type { IpcHandleRegistrar } from './lazy-ipc-group'
 
 type Session = { scope: string; auth: BoardCredentials; issues: Map<string, GiteaIssue> }
 
-async function connection(
-  path: string
-): Promise<{ status: GiteaConnection; auth?: BoardCredentials }> {
-  if (await credentialFileExists(path)) {
-    const store = getSecretStore()
-    const raw = await readFile(path)
-    const json = store.decryptStringAsync
-      ? await store.decryptStringAsync(raw)
-      : store.decryptString(raw)
-    const saved: BoardCredentials = JSON.parse(json)
-    const auth = boardCredentials(saved.apiBaseUrl, saved.token)
-    return { auth, status: { url: auth.apiBaseUrl, saved: true, configured: true } }
-  }
-  const snapshot = await getGiteaAuthSnapshot()
-  await snapshot.firstRun
-  const { apiBaseUrl, token } = snapshot.firstRun ? await getGiteaAuthConfig() : snapshot.config
-  const auth = apiBaseUrl && token ? boardCredentials(apiBaseUrl, token) : undefined
-  return { auth, status: { url: apiBaseUrl ?? '', saved: false, configured: !!auth } }
-}
-
 export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
-  const path = join(app.getPath('userData'), 'gitea-board', 'connection.enc')
+  const path = boardConnectionPath()
   let session: Session | undefined
   let generation = 0
 

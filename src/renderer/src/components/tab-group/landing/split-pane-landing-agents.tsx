@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
+import { workspaceHarnessRows } from '../../agent/launch-menu/workspace-harness-rows'
 import { useNewTabAgentMenuRows } from '../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
 
@@ -153,7 +154,9 @@ export function LandingAgentResults({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
-  const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
+  const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget, {
+    includeChatOnlyInstalled: true
+  })
   const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
     groupId,
@@ -162,8 +165,8 @@ export function LandingAgentResults({
   const catalog = getAgentCatalog()
   const matches =
     model.state === 'settled'
-      ? model.rows.filter((row) => {
-          if (row.kind === 'chat-unavailable') {
+      ? workspaceHarnessRows(model.rows).filter((row) => {
+          if (row.kind !== 'chat' && model.terminalPending) {
             return false
           }
           const entry = catalog.find((candidate) => candidate.id === row.agent)

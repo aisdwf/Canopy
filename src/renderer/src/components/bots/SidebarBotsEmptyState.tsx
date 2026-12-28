@@ -1,6 +1,8 @@
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import type { JSX } from 'react'
-import { Plus } from 'lucide-react'
+import { GITEA_STEWARD_ID } from '../../../../shared/bots/gitea-steward'
+import { openBotTemplates } from './templates/bot-templates-open'
+import { ListChecks, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
@@ -29,8 +31,21 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
 
   const pitch = useSidebarBotsCardPitch()
 
+  const steward = (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      className="w-full"
+      onClick={() => openBotTemplates(GITEA_STEWARD_ID)}
+    >
+      <ListChecks />
+      {t('bots.templates.gitea-steward.name', 'Gitea steward')}
+    </Button>
+  )
   const quiet = (
     <div className="px-2">
+      {steward}
       <Button type="button" size="xs" variant="ghost-muted" onClick={onNewBot}>
         <Plus />
         {t('bots.section.newBot', 'New bot')}
@@ -89,6 +104,7 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
           </Tooltip>
         ) : null}
       </div>
+      <div className="mt-2">{steward}</div>
     </div>
   )
   if (!canSkip) {

@@ -63,6 +63,13 @@ export function MobileBotGroupRepliesSheet({
             skipAutoClose: true
           })),
         {
+          label: t('bots.groups.smart', 'When relevant'),
+          icon: Users,
+          checked: group.replyMode.kind === 'smart',
+          onPress: () => void choose({ kind: 'smart' }),
+          skipAutoClose: true
+        },
+        {
           label: t('bots.groups.allBots', 'All bots'),
           icon: Users,
           checked: group.replyMode.kind === 'all',

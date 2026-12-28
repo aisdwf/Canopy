@@ -1,6 +1,13 @@
 import { canOpenHarnessChat, openHarnessChat } from '@/lib/agent-session/launch/open-harness-chat'
 import React from 'react'
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import {
+  rowId,
+  rowLabel,
+  rowStatusLabel
+} from '../../agent/launch-menu/agent-menu-row-presentation'
+import { workspaceHarnessRows } from '../../agent/launch-menu/workspace-harness-rows'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
@@ -115,7 +122,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     newTabMenuOpen,
     terminalOnly,
     showAgentLaunchItems,
-    includeChatOnlyInstalled: Boolean(bot && !sharedBot),
+    includeChatOnlyInstalled: !sharedBot,
+    botAgent: bot?.agent,
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
@@ -160,6 +168,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onOpenFileTab
   }
 
+  const harnesses =
+    showStaticCreateMenuItems &&
+    showAgentLaunchItems &&
+    !bot &&
+    !botGroup &&
+    agentMenu.state === 'settled'
+      ? workspaceHarnessRows(agentMenu.rows)
+      : []
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
 
   return (
@@ -213,6 +229,25 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
         </>
       ) : null}
+      {harnesses.map((row) => (
+        <DropdownMenuItem
+          key={rowId(row)}
+          variant="launch"
+          disabled={
+            row.kind !== 'chat' && agentMenu.state === 'settled' && agentMenu.terminalPending
+          }
+          onSelect={(event) => {
+            if (launchAgentRow(row) === false) {
+              event.preventDefault()
+            }
+          }}
+        >
+          <AgentIcon agent={row.agent} size={14} />
+          <span className="min-w-0 flex-1 truncate">{rowLabel(row)}</span>
+          <span className="text-xs text-muted-foreground">{rowStatusLabel(row)}</span>
+        </DropdownMenuItem>
+      ))}
+      {harnesses.length > 0 && <DropdownMenuSeparator />}
       {showStaticCreateMenuItems ? (
         <TabBarStaticCreateMenu
           props={staticCreateMenuActions}
@@ -293,7 +328,9 @@ export function TabBarNewTabMenuContent({
           props.showAgentLaunchItems !== false &&
           canOpenHarnessChat(props.worktreeId)
         }
-        showAgentLaunchItems={Boolean(bot) && (props.showAgentLaunchItems ?? true)}
+        showAgentLaunchItems={
+          !floatingPanel && !props.terminalOnly && !botGroup && props.showAgentLaunchItems !== false
+        }
         excludedTabId={activeClientHostedBrowserRowId === null ? activeUnifiedTabId : null}
         newTabMenuOpen={createMenu.newTabMenuOpen}
         setNewTabMenuOpen={createMenu.setNewTabMenuOpen}

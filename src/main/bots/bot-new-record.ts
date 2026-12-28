@@ -1,4 +1,7 @@
 // A new bot's record before its home exists: its id, defaults, and what an import made it from.
+import type { BotOrigin } from './bot-controller'
+import { GITEA_STEWARD_ID } from '../../shared/bots/gitea-steward'
+import { LOOK_AROUND_DEFAULTS } from '../../shared/bots/bot-look-around'
 import { randomUUID } from 'node:crypto'
 import { randomMascotAvatar } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
@@ -16,9 +19,14 @@ function importedFrom({
 
 export function newBotRecord(
   input: BotCreateParams,
-  now: number
+  now: number,
+  origin: BotOrigin = {}
 ): Omit<Bot, 'folder' | 'folderWorkspaceId'> {
   return {
+    ...origin,
+    ...(origin.templateId === GITEA_STEWARD_ID
+      ? { lookAround: { ...LOOK_AROUND_DEFAULTS, on: false } }
+      : {}),
     id: randomUUID(),
     name: input.name,
     hostId: LOCAL_EXECUTION_HOST_ID,

@@ -6,6 +6,10 @@ import {
   buildNewTabAgentMenuRows,
   type HostChatAnswer
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  configuredHarnesses,
+  harnessMenuAgents
+} from '../../../../shared/agent-launch/catalog/harness-agents'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   botAgentChoices,
@@ -100,10 +104,11 @@ export async function hostBotAgentChoices(
       )
     ])
   ].filter(isTuiAgent)
+  const offered = harnessMenuAgents(configuredHarnesses(settings.agentCmdOverrides))
   const rows = buildNewTabAgentMenuRows({
     settings,
-    detectedOnHost: detectedIds,
-    chatAgents,
+    detectedOnHost: detectedIds?.filter(offered) ?? null,
+    chatAgents: chatAgents.filter(offered),
     hostChatAnswer,
     chatProgram: (agent) => roster?.get(agent)?.chatProgram ?? 'unknown',
     offerAgentSetup: true,

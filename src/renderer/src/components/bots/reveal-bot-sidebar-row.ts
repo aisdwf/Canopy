@@ -3,10 +3,7 @@ import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import type { TabContentType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  selectBotsListed,
-  sidebarSectionVisibility
-} from '@/components/sidebar/sidebar-section-visibility'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -124,11 +121,7 @@ export function revealBotSidebarRow({
 }
 
 function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
-  if (!state.collapsedGroups.has(BOTS_GROUP_KEY)) {
-    return false
-  }
-  const { projects, threads } = sidebarSectionVisibility(state.settings, selectBotsListed(state))
-  return isSecondaryAppWindow() || projects || threads
+  return isSecondaryAppWindow() && state.collapsedGroups.has(BOTS_GROUP_KEY)
 }
 
 // The sidebar's bot search hides the list while it shows results; a reveal then has nothing to show.
@@ -147,7 +140,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
-    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    (isSecondaryAppWindow() ? state.sidebarBody !== 'agents' : state.sidebarBody === 'bots') &&
     selectBotsListed(state) &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
     !(

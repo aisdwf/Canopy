@@ -1,6 +1,8 @@
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentObservationGroup } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 
 export type AgentMenuObservationOptions = {
+  harnesses?: { current?: TuiAgent }
   offerAgentSetup?: boolean
   /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
    *  which CLIs are too old to chat. */

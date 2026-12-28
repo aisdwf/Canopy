@@ -1,3 +1,4 @@
+import { isBotBackgroundPrompt } from '../../../../../../src/shared/agent-session/journal/agent-journal-bot-message-fields'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotMessageCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
@@ -16,7 +17,7 @@ export function mobileNativeChatBotCardRow(
   foldedIntoRequest: boolean,
   styles: ReturnType<typeof stylesSheet.resolve>
 ): React.JSX.Element | null {
-  if (message.orcaNotice === 'card-answer') {
+  if (isBotBackgroundPrompt(message.orcaNotice)) {
     return <View testID={mobileNativeChatRowId(rowId)} />
   }
   if (message.orcaNotice === 'bot-created') {

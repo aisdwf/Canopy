@@ -4,6 +4,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import type { AgentMenuRowsTarget } from '../../../../agent/launch-menu/new-tab-agent-menu-model'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../../shared/workspace/identity/floating-workspace-id'
@@ -64,7 +65,11 @@ export function useHarnessSwitcherEntries(
     () => resolveHarnessSwitcherScope(harnessSwitch.worktreeId, remoteEnvId, worktreeTarget),
     [harnessSwitch.worktreeId, remoteEnvId, worktreeTarget]
   )
-  const observation = useAgentMenuObservation(menuTarget, true, detectionTarget)
+  const observation = useAgentMenuObservation(menuTarget, true, detectionTarget, {
+    harnesses: {
+      current: isTuiAgent(harnessSwitch.activeAgent) ? harnessSwitch.activeAgent : undefined
+    }
+  })
   const blocked = Boolean(harnessSwitch.unavailable)
   // Terminal-only agents (and locked-out agents when blocked) are dropped before inventory so they start no catalog reads.
   const chatModel = useMemo(

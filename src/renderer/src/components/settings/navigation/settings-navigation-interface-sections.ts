@@ -66,13 +66,18 @@ export function buildInterfaceSettingsSections(
       ? [
           {
             id: 'models',
-            title: t('myHarness.models', 'Finch models'),
+            title: t('myHarness.modelsAndAgents', 'Models and agents'),
             description: t(
               'myHarness.protocol',
               'Connect a gateway to import models. New chats use the first model.'
             ),
             icon: Boxes,
             searchKeywords: [
+              'CLI',
+              'Claude Code',
+              'Codex',
+              'OpenCode 2',
+              'Antigravity',
               'API',
               'OpenAI',
               'Magpie',

@@ -1,3 +1,4 @@
+import { providerContextFullFailure } from '../../../../shared/agent-session/failures/provider-context-full'
 import { createHash } from 'node:crypto'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -198,6 +199,14 @@ export class CodexTurnFailures {
     if (existing) {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
+    }
+    const full = providerContextFullFailure({
+      code: info?.error,
+      message: text,
+      status: info?.status
+    })
+    if (full) {
+      return full
     }
     switch (info?.error ?? 'other') {
       case 'modelNotFound':

@@ -76,11 +76,10 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   }
 }
 
-/** The list column's two rail items: Workspaces shows the workspace list, Activity the inbox. */
-export type ListRailItemId = 'workspaces' | 'activity'
+export type ListRailItemId = 'workspaces' | 'bots' | 'activity'
 
 function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
-  return item === 'activity' ? 'agents' : 'workspaces'
+  return item === 'activity' ? 'agents' : item
 }
 
 export function isListRailItemActive(
@@ -94,7 +93,7 @@ export function isListRailItemActive(
 }
 
 /**
- * Re-clicking an active list item (Workspaces or Activity) toggles the list; from anywhere else it returns to the
+ * Re-clicking an active list item toggles the list; from anywhere else it returns to the
  * list showing that body and never collapses it.
  */
 export function activateListRailItem(store: RailNavigationStore, item: ListRailItemId): void {
@@ -108,6 +107,12 @@ export function activateListRailItem(store: RailNavigationStore, item: ListRailI
   if (!getState().sidebarOpen) {
     getState().setSidebarOpen(true)
   }
+}
+
+export function navigateToRailList(item: ListRailItemId): void {
+  navigateFromRail(() =>
+    activateListRailItem({ getState: useAppStore.getState, setState: useAppStore.setState }, item)
+  )
 }
 
 /** Re-clicking an active Workspaces toggles the list; from anywhere else it returns to the list and never collapses it. */

@@ -1,3 +1,4 @@
+import { isBotBackgroundPrompt } from '../../../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import { memo, useRef } from 'react'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -276,7 +277,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   }
 
   // The card the person answered shows the receipt; the turn that tells the bot draws nothing.
-  if (message.orcaNotice === 'card-answer') {
+  if (isBotBackgroundPrompt(message.orcaNotice)) {
     return <div ref={rowRef} data-native-chat-message-id={message.id} />
   }
 

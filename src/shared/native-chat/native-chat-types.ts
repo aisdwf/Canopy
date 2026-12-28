@@ -304,7 +304,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** On Orca's own turn to a bot it just created: a notice row, never the person's bubble. On an
    *  owner's card answer: nothing, since the card shows its receipt. On Orca's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
-  orcaNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  orcaNotice?: 'bot-created' | 'card-answer' | 'bot-reminder' | 'took-over'
   restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice

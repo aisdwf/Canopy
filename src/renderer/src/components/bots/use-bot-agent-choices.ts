@@ -49,6 +49,7 @@ export function useBotAgentMenu(
     open && detection !== undefined,
     detection,
     {
+      harnesses: { current },
       offerAgentSetup: true,
       includeChatOnlyInstalled: true
     }

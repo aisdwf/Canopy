@@ -1,6 +1,7 @@
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
 import { ToolSettings } from '../models/ToolSettings'
+import { HarnessCliSettings } from '../models/HarnessCliSettings'
 import { HarnessSettings } from '../models/HarnessSettings'
 import { InputPane } from '../input/InputPane'
 import { NotificationsPane } from '../notifications/NotificationsPane'
@@ -54,14 +55,19 @@ export function renderModelsSettingsSection(
     <>
       <SettingsSection
         id="models"
-        title={t('myHarness.models', 'Finch models')}
+        title={t('myHarness.modelsAndAgents', 'Models and agents')}
         description={t(
           'myHarness.protocol',
           'Connect a gateway to import models. New chats use the first model.'
         )}
         searchEntries={navigation.getSectionSearchEntries('models')}
       >
-        {view.isSectionMounted('models') ? <HarnessSettings /> : null}
+        {view.isSectionMounted('models') ? (
+          <>
+            <HarnessCliSettings model={model} />
+            <HarnessSettings />
+          </>
+        ) : null}
       </SettingsSection>
       <SettingsSection
         id="finch-tools"

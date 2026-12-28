@@ -2,7 +2,7 @@ import { botErrorText } from './bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
-import { AtSign, ChevronDown, Users } from 'lucide-react'
+import { AtSign, ChevronDown, Users, MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
@@ -94,6 +94,14 @@ export function BotGroupReplyPicker({
           {t('bots.groups.whoAnswers', 'Who replies by default')}
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup value={replyModeValue(mode)}>
+          <DropdownMenuRadioItem
+            value="smart"
+            indicator="check"
+            onSelect={() => void choose({ kind: 'smart' })}
+          >
+            <MessagesSquare className="size-5 p-0.5 text-muted-foreground" />
+            {t('bots.groups.smart', 'When relevant')}
+          </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="all"
             indicator="check"

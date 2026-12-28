@@ -29,13 +29,13 @@ export function selectSidebarCycleOrigin(
     : getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
 }
 
-/** The sidebar lists Bots, so Projects can be folded; known before the lazy Bots section mounts. */
+/** The Bots sidebar can open before its lazy section mounts. */
 export function selectSidebarBotsShown(
   state: Pick<AppState, 'sidebarBody' | 'settings' | 'orcaProfileAuthStatus'>
 ): boolean {
   return (
     !isSecondaryAppWindow() &&
-    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    state.sidebarBody === 'bots' &&
     sidebarSectionVisibility(state.settings, selectBotsEnabled(state)).bots
   )
 }
@@ -44,9 +44,9 @@ export function selectSidebarBotsShown(
 export function selectSidebarProjectsShown(
   state: Parameters<typeof selectSidebarBotsShown>[0] & Pick<AppState, 'collapsedGroups'>
 ): boolean {
-  if (!isSecondaryAppWindow() && state.sidebarBody !== 'agents') {
-    const { projects, bots } = sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
-    return projects && (!bots || !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+  if (!isSecondaryAppWindow()) {
+    const { projects, threads } = sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
+    return (state.sidebarBody ?? 'workspaces') === 'workspaces' && (projects || !threads)
   }
   return (
     !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||

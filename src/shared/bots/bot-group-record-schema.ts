@@ -19,6 +19,7 @@ export const StoredBotFailureSchema = lazyZodSchema(() =>
 export const BotGroupReplyMode = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('bot'), botId: z.string().min(1) }),
+    z.object({ kind: z.literal('smart') }),
     z.object({ kind: z.literal('all') }),
     z.object({ kind: z.literal('mentions') })
   ])

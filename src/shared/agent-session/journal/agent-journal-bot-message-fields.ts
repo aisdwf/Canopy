@@ -4,6 +4,19 @@ import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'
 
+export const ORCA_SENDS: ReadonlySet<unknown> = new Set([
+  'bot-created',
+  'card-answer',
+  'bot-reminder',
+  'took-over',
+  'automation-run'
+])
+
+/** Internal prompts whose visible result is the card receipt or the bot's reply. */
+export function isBotBackgroundPrompt(origin: unknown): origin is 'card-answer' | 'bot-reminder' {
+  return origin === 'card-answer' || origin === 'bot-reminder'
+}
+
 /** The account whose connector handed the delivery over, its conversation and ids. */
 export type AgentJournalConnectorDelivery = {
   account: string
@@ -43,6 +56,7 @@ export type AgentJournalBotMessageFields = {
     | 'connector'
     | 'bot-created'
     | 'card-answer'
+    | 'bot-reminder'
     | 'took-over'
     | 'automation-run'
     | 'restart-continuation'

@@ -7,6 +7,7 @@ export function useAgentMenuSettingsSubscription(launchChoicesAreDesktop: boolea
     useShallow((state) => [
       state.settings?.defaultTuiAgent,
       state.settings?.disabledTuiAgents,
+      state.settings?.agentCmdOverrides,
       state.settings?.agentDefaultSurface,
       state.settings?.nativeChatProviders,
       state.settings?.agentDefaultArgs,

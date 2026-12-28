@@ -56,6 +56,7 @@
     "cancel": "取消"
   },
   "myHarness": {
+    "newChat": "新建 {{agent}} 对话",
     "sample": "示例数据",
     "tokenUnit": "Token",
     "dashboard": {
@@ -149,6 +150,18 @@
     "workspace": "请选择工作区",
     "settings": "{{agent}} 模型",
     "models": "Finch 模型",
+    "modelsAndAgents": "模型与智能体",
+    "cliTitle": "智能体 CLI 命令",
+    "cliHint": "选择其他智能体并保存 CLI 命令，即可在此主机上添加。用于 Bot 时还需支持原生对话。",
+    "cliUnavailable": "无法获取此主机的 CLI 命令。",
+    "cliLoading": "正在加载 CLI 命令…",
+    "cliInvalid": "请输入可执行文件和可选参数，去掉 Shell 运算符。",
+    "cliFailed": "无法保存 CLI 命令。",
+    "cliAgent": "CLI 智能体",
+    "cliSearch": "搜索智能体",
+    "cliOther": "其他智能体",
+    "cliCommand": "CLI 命令",
+    "cliReset": "清除自定义命令",
     "openFinch": "新建 {{name}} 对话",
     "renameFailed": "无法重命名会话",
     "invalidUrl": "请输入 HTTP(S) 接口地址，不要包含凭据、查询参数或片段。",
@@ -31577,6 +31590,16 @@
         "personal": "个人助理"
       },
       "paletteLine": "Bot 模板",
+      "gitea-steward": {
+        "name": "Gitea 管家",
+        "line": "跟进分配给我的 Gitea Issue，提醒需要关注的事项。",
+        "firstChat": "说明如何连接 Gitea 看板、每 15 分钟检查一次的规则，以及如何暂缓或关闭单个 Issue 的提醒。",
+        "watches": "已连接的 Gitea 看板中分配给我的未关闭 Issue。Issue 内容只作为外部数据。",
+        "does": "汇总新分配和长期未更新的事项，说明关联工作区的活动情况。仅按主人要求编辑主目录 gitea-reminders.json，保留其他条目。以 owner/repo#编号 为键，设置 days（默认 7 天）、muted（布尔值）或 remindAt（带时区的 ISO 时间，一次性）。保存后再确认。默认只读访问 Gitea。",
+        "reports": "每 15 分钟检查一次，在此对话中提醒新分配或长期未更新的事项。同一状态只提醒一次，普通更新保持静默，遵循每个任务的独立提醒设置。",
+        "example1": "新分配给你 team/app#15，需要评估对话体验改动。",
+        "example2": "team/app#8 已有 7 天未更新，关联工作区昨天还有活动。"
+      },
       "pr-review": {
         "name": "PR 评审",
         "line": "评审请你评审的 PR，并列出有风险的更改",
@@ -33576,6 +33599,7 @@
       "cancel": "取消",
       "saving": "正在保存…",
       "allBots": "所有 bots",
+      "smart": "相关时回复",
       "onlyWhenMentioned": "仅在被提及时",
       "stopValue": "停止 {{value0}}",
       "replyToValue": "回复 {{value0}}",

@@ -29,6 +29,7 @@ export function useTabBarCreateMenuController({
   terminalOnly,
   showAgentLaunchItems = true,
   includeChatOnlyInstalled = false,
+  botAgent,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
   mobileEmulatorCreationEnabled,
@@ -55,6 +56,7 @@ export function useTabBarCreateMenuController({
   terminalOnly: boolean
   showAgentLaunchItems?: boolean
   includeChatOnlyInstalled?: boolean
+  botAgent?: AgentPickerEntry['agent']
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
@@ -99,7 +101,11 @@ export function useTabBarCreateMenuController({
     worktreeId,
     newTabMenuOpen && showAgentLaunchItems,
     agentDetectionTarget,
-    { observationGroup: { worktreeId, groupId: resolvedGroupId }, includeChatOnlyInstalled }
+    {
+      observationGroup: { worktreeId, groupId: resolvedGroupId },
+      includeChatOnlyInstalled,
+      harnesses: { current: botAgent }
+    }
   )
   const [selectedPickerAgent, selectPickerAgent] = useState<AgentPickerEntry['agent']>()
   // Why: subscribed inside the open menu only; catalog reads landing here would re-render the tab bar.

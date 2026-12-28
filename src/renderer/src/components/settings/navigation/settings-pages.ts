@@ -52,8 +52,8 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
   {
     id: 'models',
     group: 'agents',
-    titleKey: 'myHarness.models',
-    titleDefault: 'Finch models',
+    titleKey: 'myHarness.modelsAndAgents',
+    titleDefault: 'Models and agents',
     members: ['models']
   },
   {

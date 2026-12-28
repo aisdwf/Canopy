@@ -1,3 +1,4 @@
+import { AGENT_NAME } from '../../../../../shared/app-lifecycle/identity/app-identity'
 import { canOpenHarnessChat, openHarnessChat } from '@/lib/agent-session/launch/open-harness-chat'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -32,6 +33,8 @@ import {
   CommandItem,
   CommandList
 } from '@/components/ui/command'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
+import { LandingAgentResults } from './split-pane-landing-agents'
 import { LandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
 import { PaneCard } from '../panel/PaneCard'
@@ -55,8 +58,11 @@ export function SplitPaneLanding({
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
+  const bot = useBotForWorkspace(worktreeId)
+  const group = useBotGroupForWorkspace(worktreeId)
+  const workspaceAgents = !bot && !group && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
   const [selected, setSelected] = useState(() =>
-    canOpenHarnessChat(worktreeId) ? 'agent' : 'terminal'
+    workspaceAgents && canOpenHarnessChat(worktreeId) ? 'agent' : 'terminal'
   )
   const selectionDuringGestureRef = useRef(selected)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -110,11 +116,11 @@ export function SplitPaneLanding({
       .catch(showClientCreationActionError)
   }
   const actions: LandingAction[] = [
-    canOpenHarnessChat(worktreeId)
+    workspaceAgents && canOpenHarnessChat(worktreeId)
       ? {
           id: 'agent',
           icon: MessageSquare,
-          label: t('components.tabGroup.splitPaneLanding.newAgent', 'New Agent'),
+          label: t('myHarness.newChat', 'New {{agent}} chat', { agent: AGENT_NAME }),
           shortcut: agentShortcut,
           onSelect: () => openHarnessChat(worktreeId, groupId)
         }
@@ -146,7 +152,9 @@ export function SplitPaneLanding({
     (action): action is LandingAction => action !== null && landingQueryMatches(action.label, query)
   )
   const searching = query.trim() !== ''
-  const searchLabel = t('myHarness.files', 'Search files')
+  const searchLabel = workspaceAgents
+    ? t('components.tabGroup.splitPaneLanding.searchAgentsAndFiles', 'Search agents and files')
+    : t('myHarness.files', 'Search files')
   const closePaneLabel = t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')
 
   const changeSelected = (next: string): void => {
@@ -226,7 +234,11 @@ export function SplitPaneLanding({
               value={selected}
               onValueChange={changeSelected}
               onKeyDown={onKeyDown}
-              className="h-auto overflow-hidden"
+              className={
+                workspaceAgents && !searching
+                  ? 'h-auto overflow-hidden [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none'
+                  : 'h-auto overflow-hidden'
+              }
             >
               <CommandInput
                 ref={inputRef}
@@ -270,6 +282,14 @@ export function SplitPaneLanding({
                     ))}
                   </CommandGroup>
                 ) : null}
+                {workspaceAgents && (
+                  <LandingAgentResults
+                    worktreeId={worktreeId}
+                    groupId={groupId}
+                    query={query}
+                    onResultsChange={highlightFirstRow}
+                  />
+                )}
                 {worktreePath ? (
                   <LandingFileResults
                     worktreeId={worktreeId}

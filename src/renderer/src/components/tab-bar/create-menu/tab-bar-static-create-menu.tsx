@@ -1,3 +1,4 @@
+import { AGENT_NAME } from '../../../../../shared/app-lifecycle/identity/app-identity'
 import React from 'react'
 import { FilePlus, FileText, Globe, MessageSquare, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -110,7 +111,7 @@ export function TabBarStaticCreateMenu({
       ? [
           {
             id: 'agent',
-            label: t('components.tabGroup.splitPaneLanding.newAgent', 'New Agent'),
+            label: t('myHarness.newChat', 'New {{agent}} chat', { agent: AGENT_NAME }),
             icon: <MessageSquare className={ICON_CLASS} />,
             actionId: 'tab.newAgent',
             run: props.onNewAgentTab

@@ -115,11 +115,16 @@ export async function boardRepos(auth: BoardCredentials): Promise<string[]> {
   return [...new Set(rows.map((row) => repoName(repository.parse(row))))].sort()
 }
 
-export async function boardSnapshot(auth: BoardCredentials): Promise<GiteaSnapshot> {
+export async function boardSnapshot(
+  auth: BoardCredentials,
+  filterBy: 'board' | 'openAssignments' = 'board'
+): Promise<GiteaSnapshot> {
   const login = await boardLogin(auth)
+  const filters = filterBy === 'board' ? ['assigned', 'created'] : ['assigned']
+  const states = filterBy === 'board' ? ['open', 'closed'] : ['open']
   const results = await Promise.allSettled(
-    ['assigned', 'created'].flatMap((filter) =>
-      ['open', 'closed'].map((state) =>
+    filters.flatMap((filter) =>
+      states.map((state) =>
         pages(auth, '/repos/issues/search', {
           type: 'issues',
           state,

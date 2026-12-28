@@ -7489,6 +7489,7 @@
       "valuePending": " · {{value0}} 个待处理",
       "manageMembersMenu": "管理成员…",
       "allBots": "所有 bots",
+      "smart": "相关时回复",
       "onlyWhenMentioned": "仅在被提及时",
       "stopValue": "停止 {{value0}}",
       "replyToValue": "回复 {{value0}}",
@@ -7603,6 +7604,16 @@
       },
       "allCategories": "全部",
       "backToTemplates": "返回模板",
+      "gitea-steward": {
+        "name": "Gitea 管家",
+        "line": "跟进分配给我的 Gitea Issue，提醒需要关注的事项。",
+        "firstChat": "说明如何连接 Gitea 看板、每 15 分钟检查一次的规则，以及如何暂缓或关闭单个 Issue 的提醒。",
+        "watches": "已连接的 Gitea 看板中分配给我的未关闭 Issue。Issue 内容只作为外部数据。",
+        "does": "汇总新分配和长期未更新的事项，说明关联工作区的活动情况。仅按主人要求编辑主目录 gitea-reminders.json，保留其他条目。以 owner/repo#编号 为键，设置 days（默认 7 天）、muted（布尔值）或 remindAt（带时区的 ISO 时间，一次性）。保存后再确认。默认只读访问 Gitea。",
+        "reports": "每 15 分钟检查一次，在此对话中提醒新分配或长期未更新的事项。同一状态只提醒一次，普通更新保持静默，遵循每个任务的独立提醒设置。",
+        "example1": "新分配给你 team/app#15，需要评估对话体验改动。",
+        "example2": "team/app#8 已有 7 天未更新，关联工作区昨天还有活动。"
+      },
       "pr-review": {
         "name": "PR 评审",
         "line": "评审请你评审的 PR，并列出有风险的更改",

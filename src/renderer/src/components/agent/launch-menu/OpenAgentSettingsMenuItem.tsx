@@ -13,7 +13,7 @@ export function OpenAgentSettingsMenuItem({
     <AgentSettingsMenuItem
       variant={variant}
       onSelect={() => {
-        openSettingsTarget({ pane: 'agents', repoId: null })
+        openSettingsTarget({ pane: 'models', repoId: null })
         openSettingsPage()
       }}
     />

@@ -59,7 +59,7 @@ export async function createBotGroup(
       ...home,
       members,
       ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
-      replyMode: { kind: 'bot', botId: bots[0].id },
+      replyMode: { kind: 'smart' },
       createdAt: Date.now()
     }
     groups.store.put(group)

@@ -14,6 +14,7 @@ export type StructuredAgentSessionBotRequest =
 const ORCA_ORIGINS: ReadonlySet<string> = new Set([
   'bot-created',
   'card-answer',
+  'bot-reminder',
   'took-over',
   'restart-continuation'
 ])

@@ -11,16 +11,21 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('reports a chat-only installed agent as runnable under terminal default', async () => {
+it('offers a configured CLI with native chat while omitting other detected agents', async () => {
   const runtime = new OrcaRuntimeService()
   vi.spyOn(runtime, 'requireStore').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostBotAgentChoices reads only agentDefaultSurface, defaultTuiAgent, disabledTuiAgents, and nativeChatProviders.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only launch settings are read.
     {
-      getSettings: () => ({ agentDefaultSurface: 'terminal', disabledTuiAgents: [] })
+      getSettings: () => ({
+        agentDefaultSurface: 'terminal',
+        disabledTuiAgents: [],
+        agentCmdOverrides: { dsh: 'dsh' }
+      })
     } as never
   )
   vi.spyOn(runtime, 'subscribeStructuredAgentAvailability').mockImplementation((read) => {
     read([
+      { agent: 'hermes', state: 'available', chatProgram: 'available' },
       { agent: 'dsh', state: 'available', chatProgram: 'available' },
       { agent: 'copilot', state: 'available', chatProgram: 'installable' },
       { agent: 'grok', state: 'refused', reason: 'too-old', chatProgram: 'available' }

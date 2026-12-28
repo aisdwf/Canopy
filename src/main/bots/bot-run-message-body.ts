@@ -9,6 +9,7 @@ import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-sess
 /** What Orca writes on an automation run's message: where what the bot learns came from, who did
  *  the event, and the run itself for the chat's row. */
 export type BotRunFields = {
+  reminder?: true
   memorySource?: string
   triggeredBy?: AutomationTriggeredBy
   automationRun?: AutomationRunMessage
@@ -61,7 +62,14 @@ export function botRunAdmission(
 /** A message to a bot's session, as native chat sends it. */
 export function botMessageBody(
   text: string,
-  { memorySource, triggeredBy, automationRun, images = [], quoted = [] }: BotRunFields = {}
+  {
+    memorySource,
+    triggeredBy,
+    automationRun,
+    reminder,
+    images = [],
+    quoted = []
+  }: BotRunFields = {}
 ): StructuredAgentSessionFirstMessage['body'] {
   const imageBlocks = images.map(({ path }) => ({ type: 'image-ref' as const, path }))
   // A run's text is its owner's prompt, then Orca's words on the event and what others wrote.
@@ -73,6 +81,7 @@ export function botMessageBody(
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text }, ...imageBlocks],
+    ...(reminder ? { origin: 'bot-reminder' as const } : {}),
     ...(memorySource ? { memorySource } : {}),
     ...(memorySource && triggeredBy ? { triggeredBy } : {}),
     ...(automationRun ? { origin: 'automation-run' as const, automationRun } : {}),

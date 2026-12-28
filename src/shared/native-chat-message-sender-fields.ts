@@ -1,3 +1,4 @@
+import { isBotBackgroundPrompt } from './agent-session/journal/agent-journal-bot-message-fields'
 import type { AgentJournalRenderItem } from './agent-session/journal/agent-session-journal-types'
 import { readAgentMessageSource } from './agent-session/journal/agent-session-message-source'
 import { personTypistOf } from './agent-session/journal/agent-journal-typed-by'
@@ -37,7 +38,7 @@ export function nativeChatMessageSenderFields(
   if (automationRun) {
     return { automationRun }
   }
-  if (body.origin === 'bot-created' || body.origin === 'card-answer') {
+  if (body.origin === 'bot-created' || isBotBackgroundPrompt(body.origin)) {
     return { orcaNotice: body.origin }
   }
   if (body.origin === 'took-over') {

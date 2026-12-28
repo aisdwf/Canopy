@@ -136,6 +136,7 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),
     /** The post is this command, which each turn runs instead of reading the room. */
+    smartReply: z.literal(true).optional(),
     command: AgentJournalMessageCommandSchema.optional().catch(undefined),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),

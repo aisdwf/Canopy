@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
 import { systemBackgroundRunPower } from './bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
+import { GITEA_STEWARD_ID } from '../../shared/bots/gitea-steward'
 import { writeInChat } from './bot-chat-status-line'
 import { lookAroundOffNoteBody } from '../../shared/bots/bot-look-around-off-note'
 import {
@@ -127,10 +128,29 @@ export function bindLookAroundToAutomations(
       .then(() => runtimeLookAroundRunner(runtime).tick())
       .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))
   })
+  let nextGiteaCheck = 0
+  let checkingGitea = false
   let tidyUpLoaded = false
   const hasEnabledBots = (): boolean => runtime.bots.enabled() && runtime.bots.list().length > 0
   // Deferred so a failure here, even building a runner, never stops the scheduler's own tick.
   service.onTick = () => {
+    if (
+      !checkingGitea &&
+      Date.now() >= nextGiteaCheck &&
+      runtime.bots.enabled() &&
+      runtime.bots.list().some((bot) => bot.templateId === GITEA_STEWARD_ID && !bot.paused)
+    ) {
+      checkingGitea = true
+      nextGiteaCheck = Date.now() + 15 * 60_000
+      void import('./gitea-steward')
+        .then(({ checkGiteaAssignments }) => checkGiteaAssignments(runtime))
+        .catch((error: unknown) =>
+          console.warn('[bots] Gitea check failed', error instanceof Error ? error.name : 'unknown')
+        )
+        .finally(() => {
+          checkingGitea = false
+        })
+    }
     if (runners.has(runtime) || hasEnabledBots()) {
       void Promise.resolve()
         .then(() => runtimeLookAroundRunner(runtime).tick())

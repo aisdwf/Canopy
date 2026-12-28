@@ -30,7 +30,7 @@ export type BotSidebarView = {
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
-  sortBy: 'manual',
+  sortBy: 'recent',
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,

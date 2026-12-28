@@ -1,3 +1,4 @@
+import { isBotBackgroundPrompt } from '../../agent-session/journal/agent-journal-bot-message-fields'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
@@ -52,7 +53,7 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   if (
     (message.role !== 'user' && message.role !== 'assistant') ||
     message.restartContinuation ||
-    message.orcaNotice === 'card-answer' ||
+    isBotBackgroundPrompt(message.orcaNotice) ||
     message.automationRun ||
     nativeChatBotMessageCardOf(message) ||
     isNoiseMessage(message)

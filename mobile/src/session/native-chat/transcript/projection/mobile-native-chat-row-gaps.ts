@@ -1,5 +1,6 @@
 // The list owns the space between rows: a row draws no space outside itself, and the gap above it
 // comes from what the row before it draws last and what it draws first.
+import { isBotBackgroundPrompt } from '../../../../../../src/shared/agent-session/journal/agent-journal-bot-message-fields'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { nativeChatAskRunBlocks } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
@@ -192,7 +193,7 @@ export function mobileNativeChatContentEdges(
     return { top: 'line', bottom: 'line' }
   }
   if (
-    message.orcaNotice === 'card-answer' ||
+    isBotBackgroundPrompt(message.orcaNotice) ||
     (message.orcaNotice === 'took-over' && !message.tookOver) ||
     isNativeChatProviderTurnStart(message) ||
     isAgentSessionReplyBoundary(message) ||

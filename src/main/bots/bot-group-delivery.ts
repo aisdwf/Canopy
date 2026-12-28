@@ -68,7 +68,12 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
+    const { audience, command, smartReply } = botGroupPostReach(
+      input.text,
+      requestedImages.length,
+      group,
+      bots
+    )
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
@@ -94,7 +99,13 @@ export async function sendBotGroupMessage(
       audience,
       history,
       completed,
-      { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
+      {
+        id: input.messageId,
+        text: input.text,
+        images,
+        smartReply,
+        ...(command ? { command } : {})
+      },
       groups.store.get(group.id).name
     )
     const stored = groups.store.append(
@@ -106,6 +117,7 @@ export async function sendBotGroupMessage(
         text: input.text,
         ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
+        ...(smartReply ? { smartReply } : {}),
         ...(command ? { command } : {}),
         createdAt: Date.now(),
         turns,

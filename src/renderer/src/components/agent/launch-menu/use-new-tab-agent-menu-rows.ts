@@ -18,6 +18,10 @@ import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import * as ExecutionHost from '../../../../../shared/execution-host/execution-host'
+import {
+  configuredHarnesses,
+  harnessMenuAgents
+} from '../../../../../shared/agent-launch/catalog/harness-agents'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { useAgentMenuDetection } from './use-agent-menu-detection'
 import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
@@ -56,7 +60,12 @@ export function useNewTabAgentMenuRows(
   options?: AgentMenuObservationOptions
 ): NewTabAgentMenuModel {
   // Only the new-tab menu opens setup chats; pickers that save an agent need one that runs.
-  const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
+  const observationOptions = {
+    harnesses: {},
+    ...options,
+    offerAgentSetup: true,
+    terminalOffered: true
+  }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
@@ -207,10 +216,16 @@ export function useAgentMenuObservation(
     ? undefined
     : ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
   const { detectedIds } = detection
+  const offered =
+    options?.harnesses &&
+    harnessMenuAgents(
+      hostPreferences.configuredHarnesses ?? configuredHarnesses(settings?.agentCmdOverrides),
+      options.harnesses.current
+    )
   const rows = buildNewTabAgentMenuRows({
     settings,
-    detectedOnHost: detectedIds,
-    chatAgents,
+    detectedOnHost: offered && detectedIds ? detectedIds.filter(offered) : detectedIds,
+    chatAgents: offered ? chatAgents.filter(offered) : chatAgents,
     chatProgram: (agent) =>
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
     hostChatAnswer: answerFor,

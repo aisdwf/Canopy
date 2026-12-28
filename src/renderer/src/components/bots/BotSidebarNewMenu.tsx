@@ -1,5 +1,6 @@
 import React from 'react'
-import { Download, FolderPlus, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { GITEA_STEWARD_ID } from '../../../../shared/bots/gitea-steward'
+import { ListChecks, Download, FolderPlus, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { Button } from '@/components/ui/button'
 import {
@@ -92,6 +93,10 @@ export function BotSidebarNewMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openBotTemplates(GITEA_STEWARD_ID)}>
+          <ListChecks />
+          {t('bots.templates.gitea-steward.name', 'Gitea steward')}
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => openBotTemplates()}>
           <LayoutTemplate />
           {t('bots.templates.browse', 'Browse templates')}
