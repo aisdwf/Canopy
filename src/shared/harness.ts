@@ -148,7 +148,12 @@ export type HarnessCall = {
   function: { name: string; arguments: string }
 }
 export type HarnessReply = { role: 'assistant'; content: string | null; tool_calls?: HarnessCall[] }
-export type HarnessSnapshot = AgentSessionRequestSnapshot & { windowTokens?: number }
+export type HarnessPhase = 'reasoning' | 'text' | 'arguments'
+export type HarnessSnapshot = AgentSessionRequestSnapshot & {
+  windowTokens?: number
+  firstTokenMs?: number
+  decode?: Record<HarnessPhase, number>
+}
 export type HarnessCompletion = HarnessReply & { snapshot: HarnessSnapshot }
 export type HarnessMessage =
   | { role: 'user'; content: string }
@@ -181,7 +186,7 @@ export type HarnessApi = {
     }
   ) => Promise<string>
   cancel: (requestId: string) => Promise<void>
-  onText: (listener: (requestId: string, text: string) => void) => () => void
+  onText: (listener: (requestId: string, text: string, phase?: HarnessPhase) => void) => () => void
   listSessions: (scopePaths?: readonly string[]) => Promise<HarnessSessionSummary[]>
   loadSession: (sessionId: string) => Promise<HarnessStoredSession | null>
   saveSession: (input: HarnessSessionSaveInput) => Promise<HarnessSessionSummary | null>

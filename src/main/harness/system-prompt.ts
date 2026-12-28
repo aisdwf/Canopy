@@ -1,3 +1,4 @@
+import { messageEntries } from '../../shared/harness-entries'
 import { AGENT_NAME, APP_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
@@ -91,27 +92,7 @@ export function requestEntries(
   for (const tool of tools) {
     entries.push({ kind: 'schema', label: tool.function.name, text: JSON.stringify(tool) })
   }
-  const names = new Map<string, string>()
-  for (const message of messages) {
-    if (message.role === 'tool') {
-      entries.push({
-        kind: 'result',
-        label: names.get(message.tool_call_id),
-        text: message.content
-      })
-      continue
-    }
-    if (message.content) {
-      entries.push({ kind: message.role, text: message.content })
-    }
-    if (message.role === 'assistant') {
-      for (const call of message.tool_calls ?? []) {
-        names.set(call.id, call.function.name)
-        entries.push({ kind: 'call', label: call.function.name, text: call.function.arguments })
-      }
-    }
-  }
-  return entries
+  return entries.concat(messageEntries(messages))
 }
 
 export function harnessTurnMessages(

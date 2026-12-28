@@ -23,7 +23,12 @@ export function isEditorTabContentType(
 
 /** Editor tabs with no file behind them: their path is a synthetic id, never a workspace path. */
 export function isVirtualEditorFile(file: Pick<OpenFile, 'mode'>): boolean {
-  return file.mode === 'check-details' || file.mode === 'git-graph' || file.mode === 'pull-request'
+  return (
+    file.mode === 'finch-context' ||
+    file.mode === 'check-details' ||
+    file.mode === 'git-graph' ||
+    file.mode === 'pull-request'
+  )
 }
 
 export function editorTabContentTypeForMode(mode: OpenFile['mode']): EditorTabContentType {

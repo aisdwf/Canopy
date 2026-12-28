@@ -1,0 +1,88 @@
+import { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { categoryNames } from './ContextInspector'
+
+export function useFinchLabels() {
+  const t = useTranslate()
+  return useMemo(
+    () => ({
+      categories: categoryNames(t),
+      tokenUnit: t('myHarness.tokenUnit', 'tokens'),
+      title: t('myHarness.dashboard.title', 'Context insights'),
+      page: t('myHarness.dashboard.page', 'Full page'),
+      chat: t('myHarness.dashboard.chat', 'Back to chat'),
+      empty: t('myHarness.dashboard.empty', 'Send a message in Finch to start recording.'),
+      missing: t('myHarness.dashboard.missing', 'Open the Finch conversation to see its activity.'),
+      legacy: t(
+        'myHarness.dashboard.legacy',
+        'Earlier messages have no timing data. Send a message to start recording.'
+      ),
+      turns: t('myHarness.dashboard.turns', 'Turns'),
+      steps: t('myHarness.dashboard.steps', 'Requests'),
+      calls: t('myHarness.dashboard.calls', 'Calls'),
+      tool: t('myHarness.dashboard.tool', 'Tool execution'),
+      total: t('myHarness.dashboard.total', 'Total'),
+      delta: t('myHarness.dashboard.delta', 'Change'),
+      elapsed: t('myHarness.dashboard.elapsed', 'Elapsed'),
+      cache: t('myHarness.dashboard.cache', 'Cache hit'),
+      timing: t('myHarness.dashboard.timing', 'Time breakdown'),
+      tokens: t('myHarness.dashboard.tokens', 'Token usage'),
+      cached: t('myHarness.dashboard.cached', 'Cached input'),
+      input: t('myHarness.dashboard.input', 'Uncached input'),
+      output: t('myHarness.dashboard.output', 'Output'),
+      unknown: t('myHarness.dashboard.unknown', 'Input · cache unknown'),
+      prepare: t('myHarness.dashboard.prepare', 'Preparing'),
+      waiting: t('myHarness.dashboard.waiting', 'Time to first token'),
+      reasoning: t('myHarness.dashboard.reasoning', 'Reasoning'),
+      text: t('myHarness.dashboard.text', 'Text generation'),
+      arguments: t('myHarness.dashboard.arguments', 'Tool arguments'),
+      modelTime: t('myHarness.dashboard.modelTime', 'Model request'),
+      model: t('myHarness.dashboard.model', 'Model · unsplit'),
+      approval: t('myHarness.dashboard.approval', 'Awaiting approval'),
+      other: t('myHarness.dashboard.other', 'Other'),
+      timeline: t('myHarness.dashboard.timeline', 'Context timeline'),
+      composition: t('myHarness.dashboard.composition', 'Context window'),
+      remaining: t('myHarness.dashboard.remaining', 'Free'),
+      latest: t('myHarness.dashboard.latest', 'Latest'),
+      browser: t('myHarness.dashboard.browser', 'Request contents'),
+      all: t('myHarness.dashboard.all', 'All'),
+      added: t('myHarness.dashboard.added', 'Added'),
+      removed: t('myHarness.dashboard.removed', 'Removed'),
+      longest: t('myHarness.dashboard.longest', 'Longest step'),
+      growth: t('myHarness.dashboard.growth', 'Most growth'),
+      events: t('myHarness.dashboard.events', 'Events'),
+      switch: t('myHarness.dashboard.switch', 'Model change'),
+      tools: t('myHarness.dashboard.tools', 'Tool activity'),
+      average: t('myHarness.dashboard.average', 'Average'),
+      longestRun: t('myHarness.dashboard.longestRun', 'Longest'),
+      failures: t('myHarness.dashboard.failures', 'Failed'),
+      cumulative: t('myHarness.dashboard.cumulative', 'Total time'),
+      files: t('myHarness.dashboard.files', 'Files & searches'),
+      commands: t('myHarness.dashboard.commands', 'Commands'),
+      ok: t('myHarness.dashboard.ok', 'Completed'),
+      error: t('myHarness.dashboard.error', 'Failed'),
+      denied: t('myHarness.dashboard.denied', 'Denied'),
+      skipped: t('myHarness.dashboard.skipped', 'Skipped'),
+      cancelled: t('myHarness.dashboard.cancelled', 'Cancelled'),
+      emptyRun: t('myHarness.dashboard.emptyRun', 'No tool calls recorded.'),
+      unavailable: t('myHarness.dashboard.unavailable', 'Request details unavailable'),
+      estimated: t(
+        'myHarness.dashboard.estimated',
+        '≈ Estimated from request text or streaming intervals'
+      ),
+      partial: t('myHarness.dashboard.partial', 'Partial usage data'),
+      response: t('myHarness.dashboard.response', 'Response'),
+      prompt: t('myHarness.dashboard.prompt', 'Prompt'),
+      baseline: t('myHarness.dashboard.baseline', 'No comparison'),
+      totalInput: t('myHarness.dashboard.totalInput', 'Input'),
+      showAll: t('myHarness.dashboard.showAll', 'All tools'),
+      activity: t('myHarness.dashboard.activity', 'Execution log'),
+      step: t('myHarness.dashboard.step', 'Step'),
+      turn: t('myHarness.dashboard.turn', 'Turn'),
+      filter: t('myHarness.dashboard.filter', 'Filter operations'),
+      speed: t('myHarness.dashboard.speed', 'Output speed'),
+      slowest: t('myHarness.dashboard.slowest', 'Slowest tool call')
+    }),
+    [t]
+  )
+}

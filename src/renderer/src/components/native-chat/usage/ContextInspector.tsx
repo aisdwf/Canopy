@@ -1,3 +1,4 @@
+import { getIntlLocale } from '@/i18n/i18n'
 import { useMemo, useState } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -15,7 +16,7 @@ import {
   formatContextTokenCount
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 
-function categoryNames(t: Translate): Record<ContextEntry['kind'], string> {
+export function categoryNames(t: Translate): Record<ContextEntry['kind'], string> {
   return {
     system: t('myHarness.inspector.system', 'System'),
     instructions: t('myHarness.inspector.instructions', 'Project instructions'),
@@ -40,7 +41,7 @@ function ModelReadout({ data }: { data: ContextInspection }) {
       usage
         ? `${usage.estimated ? '≈' : ''}${usage.percentage}%`
         : data.inputTokens != null
-          ? `${formatContextTokenCount(data.inputTokens)} tokens`
+          ? `${formatContextTokenCount(data.inputTokens)} ${t('myHarness.tokenUnit', 'tokens')}`
           : '—'
     ],
     [t('myHarness.speed', 'Generation speed'), speed === null ? '—' : `${speed.toFixed(1)} TPS`],
@@ -73,7 +74,7 @@ function ModelReadout({ data }: { data: ContextInspection }) {
       )}
       {context?.tokens && (
         <p className="text-xs tabular-nums text-muted-foreground">
-          {context.tokens.used} / {context.tokens.window} tokens
+          {context.tokens.used} / {context.tokens.window} {t('myHarness.tokenUnit', 'tokens')}
         </p>
       )}
     </div>
@@ -84,11 +85,13 @@ function ContextGroup({
   name,
   group,
   total,
+  scale,
   filter
 }: {
   name: string
   group: ReturnType<typeof groupContextEntries>['groups'][number][1]
   total: number
+  scale: number
   filter: string
 }) {
   const t = useTranslate()
@@ -115,7 +118,7 @@ function ContextGroup({
             </span>
             <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
               {group.estimated && '≈'}
-              {formatContextTokenCount(group.tokens)} · {share.toFixed(1)}%
+              {formatContextTokenCount(group.tokens * scale)} · {share.toFixed(1)}%
             </span>
           </span>
           <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted">
@@ -137,7 +140,7 @@ function ContextGroup({
               </span>
               <span className="shrink-0 tabular-nums text-muted-foreground">
                 {entry.tokens == null && '≈'}
-                {entry.count.toLocaleString()}
+                {Math.round(entry.count * scale).toLocaleString(getIntlLocale())}
               </span>
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -157,7 +160,13 @@ function ContextGroup({
   )
 }
 
-export function ContextInspector({ data }: { data: ContextInspection }) {
+export function ContextInspector({
+  data,
+  embedded = false
+}: {
+  data: ContextInspection
+  embedded?: boolean
+}) {
   const t = useTranslate()
   const [search, setSearch] = useState('')
   const filter = search.trim().toLowerCase()
@@ -174,10 +183,14 @@ export function ContextInspector({ data }: { data: ContextInspection }) {
   }
   return (
     <div className="min-w-0 space-y-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-medium">{source[data.source]}</h3>
-      </div>
-      <ModelReadout data={data} />
+      {!embedded && (
+        <>
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium">{source[data.source]}</h3>
+          </div>
+          <ModelReadout data={data} />
+        </>
+      )}
       <div className="space-y-1">
         <p className="text-xs text-muted-foreground">
           {t('myHarness.inspector.share', 'Share of listed tokens. ≈ marks estimates.')}
@@ -202,6 +215,7 @@ export function ContextInspector({ data }: { data: ContextInspection }) {
             name={names[kind]}
             group={group}
             total={total}
+            scale={embedded && total && data.inputTokens != null ? data.inputTokens / total : 1}
             filter={filter}
           />
         ))}

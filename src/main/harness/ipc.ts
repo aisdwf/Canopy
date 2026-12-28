@@ -68,9 +68,9 @@ async function run(
       )
       return ['Exit 0', result.stdout, result.stderr].filter(Boolean).join('\n')
     }
-    return await complete(request, model, config.tools, signal, (part) => {
+    return await complete(request, model, config.tools, signal, (part, phase) => {
       if (!signal.aborted) {
-        sender.send('harness:text', request.requestId, part)
+        sender.send('harness:text', request.requestId, part, phase)
       }
     })
   } finally {

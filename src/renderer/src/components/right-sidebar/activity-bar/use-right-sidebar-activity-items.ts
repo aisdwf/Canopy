@@ -1,7 +1,7 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -36,6 +36,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
+import { ChartNoAxesCombined } from 'lucide-react'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
@@ -153,6 +154,9 @@ export function useRightSidebarActivityItems({
   )
 
   // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.
+  const hasFinchChat = useAppStoreEntry('unifiedTabsByWorktree', activeWorktreeId)?.some(
+    (tab) => tab.agentSessionAgent === 'harness'
+  )
   const activityItems = useMemo<ActivityBarItem[]>(() => {
     const builtInItems = getDefaultRightSidebarActivityItems({
       t,
@@ -166,6 +170,14 @@ export function useRightSidebarActivityItems({
       connectorsNeedingOwner,
       showsPeopleTab
     })
+    if (hasFinchChat && !isBot) {
+      builtInItems.push({
+        id: 'finch-context',
+        icon: ChartNoAxesCombined,
+        title: t('components.native-chat.contextUsage.title', 'Context'),
+        shortcut: ''
+      })
+    }
     return [
       ...builtInItems,
       // Append plugin tabs to preserve built-in navigation positions. Checked against every built-in
@@ -181,6 +193,7 @@ export function useRightSidebarActivityItems({
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
+    hasFinchChat,
     checksShortcut,
     explorerShortcut,
     pluginPanelErrors,

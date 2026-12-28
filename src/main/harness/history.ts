@@ -46,6 +46,48 @@ const harnessMessageSchema = lazyZodSchema(() =>
   ])
 )
 
+const stepsSchema = lazyZodSchema(() => {
+  const ms = z.number().nonnegative()
+  const count = z.number().int().nonnegative()
+  return z
+    .array(
+      z.object({
+        turn: count,
+        end: count,
+        model: z.string(),
+        status: z.enum(['ok', 'error', 'cancelled']),
+        elapsedMs: ms,
+        preparationMs: ms,
+        firstTokenMs: ms.optional(),
+        generationMs: ms.optional(),
+        decode: z.object({ reasoning: ms, text: ms, arguments: ms }).optional(),
+        inputTokens: count.optional(),
+        cachedInputTokens: count.optional(),
+        outputTokens: count.optional(),
+        windowTokens: count.optional(),
+        tools: z.array(
+          z.object({
+            elapsedMs: ms,
+            approvalMs: ms,
+            status: z.enum(['ok', 'error', 'denied', 'cancelled', 'skipped'])
+          })
+        ),
+        header: z
+          .array(
+            z.object({
+              kind: z.enum(['system', 'instructions', 'schema']),
+              label: z.string().optional(),
+              text: z.string()
+            })
+          )
+          .optional(),
+        userOverride: z.string().optional()
+      })
+    )
+    .optional()
+    .catch(undefined)
+})
+
 // Explicit fields prevent API keys, base URLs, headers or config revisions from entering history.
 const saveInputSchema = lazyZodSchema(() =>
   z.object({
@@ -58,6 +100,7 @@ const saveInputSchema = lazyZodSchema(() =>
     modelName: z.string().optional(),
     thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
     permissionMode: z.enum(HARNESS_PERMISSION_MODES),
+    steps: stepsSchema,
     messages: z.array(harnessMessageSchema)
   })
 )
@@ -84,6 +127,7 @@ const storedSessionSchema = lazyZodSchema(() =>
         text: z.string()
       })
     ),
+    steps: stepsSchema,
     messages: z.array(harnessMessageSchema)
   })
 )
@@ -105,6 +149,7 @@ function toSummary(session: HarnessStoredSession): HarnessSessionSummary {
     modelId: _m,
     thinking: _t,
     permissionMode: _p,
+    steps: _steps,
     messages: _msg,
     ...rest
   } = session
@@ -152,6 +197,7 @@ export async function saveHarnessSession(
       updatedAt: now,
       messageCount: parsed.messages.length,
       previewMessages: deriveHarnessPreviewMessages(parsed.messages),
+      steps: parsed.steps,
       messages: parsed.messages
     }
     await stageCredentialFile(filePath, JSON.stringify(record), {
