@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { lazyZodSchema, unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   availableHarnessTools,
+  resolveThinking,
   type HarnessCall,
+  type HarnessPhase,
   type HarnessRequest,
   type HarnessCompletion,
   type HarnessSnapshot,
@@ -78,12 +80,14 @@ const frame = lazyZodSchema(() => {
 
 export async function parseCompletion(
   response: Response,
-  onText: (part: string) => void,
-  entries: ContextEntry[] = []
+  onText: (part: string, phase?: HarnessPhase) => void,
+  entries: ContextEntry[] = [],
+  startedAt = performance.now()
 ): Promise<HarnessCompletion> {
   const snapshot: HarnessSnapshot = { entries }
   let firstTokenAt: number | undefined
   let lastTokenAt: number | undefined
+  let phase: HarnessPhase | undefined
   let text = ''
   const calls = new Map<number, HarnessCall>()
   let done = false
@@ -114,18 +118,30 @@ export async function parseCompletion(
     }
     finish = choice.finish_reason ?? finish
     const delta = choice.delta ?? choice.message
-    if (
-      delta?.content ||
-      delta?.reasoning_content ||
-      delta?.reasoning ||
-      delta?.tool_calls?.length
-    ) {
-      lastTokenAt = receivedAt
+    const nextPhase = delta?.tool_calls?.length
+      ? 'arguments'
+      : delta?.content
+        ? 'text'
+        : delta?.reasoning_content || delta?.reasoning
+          ? 'reasoning'
+          : undefined
+    if (nextPhase && receivedAt != null) {
+      snapshot.firstTokenMs ??= Math.max(0, receivedAt - startedAt)
       firstTokenAt ??= receivedAt
+      snapshot.decode ??= { reasoning: 0, text: 0, arguments: 0 }
+      // Attribute each inter-frame interval once, even when a frame carries multiple fields.
+      if (lastTokenAt != null) {
+        snapshot.decode[nextPhase] += receivedAt - lastTokenAt
+      }
+      lastTokenAt = receivedAt
+      if (nextPhase !== phase && !delta?.content) {
+        onText('', nextPhase)
+      }
+      phase = nextPhase
     }
     if (delta?.content) {
       text += delta.content
-      onText(delta.content)
+      onText(delta.content, nextPhase)
     }
     delta?.tool_calls?.forEach((part, i) => {
       const index = part.index ?? i
@@ -202,9 +218,12 @@ export async function parseCompletion(
 }
 
 function thinkingParameters(request: HarnessRequest, model: Provider) {
-  const mode = request.thinking ?? model.thinking
-  if (!mode || mode === 'default') {
+  const mode = resolveThinking(model, request.thinking)
+  if (mode === 'default') {
     return {}
+  }
+  if (mode.startsWith('effort:')) {
+    return { reasoning_effort: mode.slice(7) }
   }
   const enabled = mode === 'think'
   switch (model.thinkingFormat) {
@@ -212,6 +231,7 @@ function thinkingParameters(request: HarnessRequest, model: Provider) {
       return { enable_thinking: enabled }
     case 'think':
       return { think: enabled }
+    case 'effort':
     case 'command':
       return {}
     case 'template':
@@ -223,16 +243,11 @@ function thinkingParameters(request: HarnessRequest, model: Provider) {
 export async function complete(
   request: HarnessRequest,
   model: Provider,
+  configuredTools: SessionTool[],
   signal: AbortSignal,
-  onText: (part: string) => void
+  onText: (part: string, phase?: HarnessPhase) => void
 ): Promise<HarnessCompletion> {
-  const available: SessionTool[] = [
-    ...availableHarnessTools(model.tools, request.localWorkspace),
-    ...(request.workflow?.tools ?? [])
-  ]
-  if (request.svnWorkingCopy && model.tools.includes('read')) {
-    available.push('svn')
-  }
+  const available = availableHarnessTools(model, configuredTools, request)
   const tools = request.finishWithResults ? [] : available.map(definition)
   const system = harnessSystemEntries(model, request, available)
   const content = system.map((entry) => entry.text).join('\n\n')
@@ -259,6 +274,7 @@ export async function complete(
         includeUsage ? { ...body, stream_options: { include_usage: true } } : body
       )
     })
+  const startedAt = performance.now()
   let response = await send(true)
   if (
     (response.status === 400 || response.status === 422) &&
@@ -272,5 +288,5 @@ export async function complete(
       `HTTP ${response.status} ${model.apiKey ? detail.replaceAll(model.apiKey, '***') : detail}`
     )
   }
-  return parseCompletion(response, onText, requestEntries(system, messages, tools))
+  return parseCompletion(response, onText, requestEntries(system, messages, tools), startedAt)
 }

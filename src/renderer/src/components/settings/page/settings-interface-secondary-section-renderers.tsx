@@ -1,5 +1,6 @@
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
+import { ToolSettings } from '../models/ToolSettings'
 import { HarnessSettings } from '../models/HarnessSettings'
 import { InputPane } from '../input/InputPane'
 import { NotificationsPane } from '../notifications/NotificationsPane'
@@ -50,17 +51,30 @@ export function renderModelsSettingsSection(
   t: Translate
 ): React.JSX.Element | null {
   return model.showDesktopOnlySettings ? (
-    <SettingsSection
-      id="models"
-      title={t('myHarness.models', 'Finch models')}
-      description={t(
-        'myHarness.protocol',
-        'OpenAI-compatible Chat Completions. The first model is used for new chats.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('models')}
-    >
-      {view.isSectionMounted('models') ? <HarnessSettings /> : null}
-    </SettingsSection>
+    <>
+      <SettingsSection
+        id="models"
+        title={t('myHarness.models', 'Finch models')}
+        description={t(
+          'myHarness.protocol',
+          'Connect a gateway to import models. New chats use the first model.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries('models')}
+      >
+        {view.isSectionMounted('models') ? <HarnessSettings /> : null}
+      </SettingsSection>
+      <SettingsSection
+        id="finch-tools"
+        title={t('myHarness.toolSettings', 'Finch tools')}
+        description={t(
+          'myHarness.toolScope',
+          'Choose which tools Finch can use across models. Workspace permissions still apply.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries('finch-tools')}
+      >
+        {view.isSectionMounted('finch-tools') ? <ToolSettings /> : null}
+      </SettingsSection>
+    </>
   ) : null
 }
 

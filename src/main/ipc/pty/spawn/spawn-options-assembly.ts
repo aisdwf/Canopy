@@ -9,6 +9,11 @@ import {
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { recognizeAgentLaunchCommand } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
+import { resolveTerminalWorkspacePath } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { isFolderWorkspaceInstanceId } from '../../../../shared/worktree/id'
+import { worktreeTempEnv } from '../../../workspaces/worktree-temp'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
@@ -111,10 +116,20 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       terminalWindowsShell: effectiveWindowsShell
     })
   )
+  const temp =
+    isLocalHostShell &&
+    !input.expectedWslDistro &&
+    !input.preAdoptedStablePane &&
+    args.worktreeId &&
+    !isFolderWorkspaceInstanceId(args.worktreeId) &&
+    (launchAgent ||
+      recognizeAgentLaunchCommand(input.launchCommand, { includeHeadlessOneShot: true }))
+      ? await worktreeTempEnv(resolveTerminalWorkspacePath(args.worktreeId, undefined))
+      : undefined
   const openCodeLaunch = await prepareOpenCodePtyLaunch({
     command: input.launchCommand,
     agent: launchAgent,
-    env: input.env,
+    env: temp ? overlayEnvironmentVariables(input.env ?? {}, temp, process.platform) : input.env,
     envToDelete: input.envToDelete,
     cwd: input.cwd,
     connectionId,

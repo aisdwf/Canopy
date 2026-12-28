@@ -1,6 +1,50 @@
-import { harnessBaseUrl, type HarnessApi, type HarnessCatalog } from '../../shared/harness'
+import {
+  harnessBaseUrl,
+  reasoningLevelPattern,
+  type HarnessApi,
+  type HarnessCapabilities,
+  type HarnessCatalog
+} from '../../shared/harness'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import { readConfig, savedGatewayKey } from './config'
+
+function capabilities(entry: Record<string, unknown>, key?: string): HarnessCapabilities {
+  const result: HarnessCapabilities = {}
+  const size =
+    entry.max_model_len ?? entry.context_length ?? entry.context_window ?? entry.max_input_tokens
+  if (typeof size === 'number' && Number.isSafeInteger(size) && size > 0) {
+    result.contextWindow = size
+  }
+  if (typeof entry.tool_call === 'boolean') {
+    result.toolCall = entry.tool_call
+  }
+  const levels = new Set<string>()
+  for (const source of [
+    entry.reasoning_levels,
+    entry.supported_reasoning_levels,
+    entry.supported_reasoning_efforts
+  ]) {
+    if (!Array.isArray(source)) {
+      continue
+    }
+    for (const item of source) {
+      const level = typeof item === 'string' ? item : item?.effort
+      if (
+        typeof level === 'string' &&
+        reasoningLevelPattern.test(level) &&
+        !(key && level.includes(key))
+      ) {
+        levels.add(level)
+      }
+    }
+  }
+  if (entry.reasoning === false) {
+    result.reasoningLevels = []
+  } else if (levels.size) {
+    result.reasoningLevels = [...levels]
+  }
+  return result
+}
 
 export async function listModels(
   input: Parameters<HarnessApi['listModels']>[0]
@@ -41,22 +85,17 @@ export async function listModels(
     if (!Array.isArray(body?.data)) {
       return { error: 'format' }
     }
-    const models = new Set<string>()
-    const contextWindows = new Map<string, number>()
+    const models = new Map<string, HarnessCapabilities>()
     for (const entry of body.data) {
       const id = typeof entry?.id === 'string' ? entry.id.trim() : ''
       if (id && id.length <= 512 && !/[\r\n]/.test(id) && !(key && id.includes(key))) {
-        models.add(id)
-        const size = entry.max_model_len ?? entry.context_length ?? entry.context_window
-        if (Number.isSafeInteger(size) && size > 0) {
-          contextWindows.set(id, size)
-        }
+        models.set(id, capabilities(entry, key))
       }
     }
     if (!models.size && body.data.length) {
       return { error: 'format' }
     }
-    return { models: [...models], contextWindows: Object.fromEntries(contextWindows) }
+    return { models: [...models.keys()], capabilities: Object.fromEntries(models) }
   } catch {
     return { error: signal.aborted ? 'timeout' : 'format' }
   }

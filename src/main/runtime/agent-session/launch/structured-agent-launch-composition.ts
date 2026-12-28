@@ -277,8 +277,9 @@ export function composeStructuredLaunch<L>(
       const record = admittedRecord(definition, sources.store, identity.sessionId)
       const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
       const child = await sealStructuredLaunchChildAsync({
-        agent: definition.agent,
-        sessionId: identity.sessionId,
+        record,
+        cwd: resolved.cwd,
+        readOnly: Boolean(sources.readOnlySession?.(record.sessionId)),
         spawnToken,
         env: resolved.env,
         inheritedEnvToDelete: resolved.inheritedEnvToDelete,
@@ -292,8 +293,7 @@ export function composeStructuredLaunch<L>(
       return {
         ...resolved.launch,
         cwd: resolved.cwd,
-        env: child.env,
-        envToDelete: child.envToDelete,
+        ...child,
         commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
       }
     } catch (error) {

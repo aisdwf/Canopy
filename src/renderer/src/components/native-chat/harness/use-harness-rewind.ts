@@ -7,6 +7,7 @@ import type { createNativeChatRewindDialogController } from '../messages/actions
 import type { NativeChatRewindSurface } from '../messages/actions/use-native-chat-rewind-host'
 import { harnessFiles, type SessionStore } from './harness-session'
 import { persistHarnessSession } from './harness-session-persistence'
+import { requestSnapshot } from './harness-observation'
 import { restoreHarnessChanges } from './harness-rewind'
 
 async function runRewind(store: SessionStore, rewind: () => Promise<void>): Promise<void> {
@@ -105,10 +106,13 @@ export function useHarnessRewind(args: {
           if (answer.restoreFiles && workspace && root) {
             warning = await restoreHarnessChanges(changes, harnessFiles(workspace, root))
           }
+          const steps = state.steps.filter((step) => step.turn < index)
+          const last = steps.findLastIndex((step) => step.status === 'ok')
           store.setState({
+            steps,
             messages: state.messages.slice(0, index),
             timings: state.timings.slice(0, index),
-            snapshot: undefined,
+            snapshot: last !== -1 ? requestSnapshot(steps, state.messages, last) : undefined,
             changes: state.changes.filter((change) => change.turn < index),
             epoch: state.epoch + 1,
             returnedPrompt: prompt.content,

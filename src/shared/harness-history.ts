@@ -40,11 +40,43 @@ export type HarnessSessionSummary = {
   previewMessages: HarnessSessionPreviewMessage[]
 }
 
+export type HarnessToolRun = {
+  elapsedMs: number
+  approvalMs: number
+  status: 'ok' | 'error' | 'denied' | 'cancelled' | 'skipped'
+}
+
+export type HarnessHeader = {
+  kind: 'system' | 'instructions' | 'schema'
+  label?: string
+  text: string
+}[]
+export type HarnessStep = {
+  // Message indices of the user prompt and the first message after the request.
+  turn: number
+  end: number
+  model: string
+  status: 'ok' | 'error' | 'cancelled'
+  elapsedMs: number
+  preparationMs: number
+  firstTokenMs?: number
+  generationMs?: number
+  decode?: { reasoning: number; text: number; arguments: number }
+  inputTokens?: number
+  cachedInputTokens?: number
+  outputTokens?: number
+  windowTokens?: number
+  tools: HarnessToolRun[]
+  header?: HarnessHeader
+  userOverride?: string
+}
+
 export type HarnessStoredSession = HarnessSessionSummary & {
   version: 1
   modelId?: string
   thinking?: ThinkingMode
   permissionMode: HarnessPermissionMode
+  steps?: HarnessStep[]
   messages: HarnessMessage[]
   timings?: (HarnessMessageTiming | null)[]
 }
@@ -61,6 +93,7 @@ export type HarnessSessionSaveInput = {
   modelName?: string
   thinking?: ThinkingMode
   permissionMode: HarnessPermissionMode
+  steps?: HarnessStep[]
   messages: HarnessMessage[]
   timings?: (HarnessMessageTiming | null)[]
 }

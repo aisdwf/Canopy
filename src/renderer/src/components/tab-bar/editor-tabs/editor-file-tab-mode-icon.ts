@@ -1,4 +1,5 @@
 import {
+  ChartNoAxesCombined,
   Eye,
   GitCompareArrows,
   GitGraph,
@@ -14,6 +15,9 @@ import type { EditorFileTabProps } from './editor-file-tab-props'
 export function getEditorFileTabModeIcon(
   file: Pick<EditorFileTabProps['file'], 'mode' | 'language'>
 ): LucideIcon | null {
+  if (file.mode === 'finch-context') {
+    return ChartNoAxesCombined
+  }
   return file.mode === 'git-graph'
     ? GitGraph
     : file.mode === 'pull-request'

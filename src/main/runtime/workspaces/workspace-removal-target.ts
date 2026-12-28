@@ -11,6 +11,7 @@ import {
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
+import { removeWorktreeTemp } from '../../workspaces/worktree-temp'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../workspaces/removal/worktree-removal-repo-owner'
 import {
   dropRemovedWorktreeProcessState,
@@ -199,6 +200,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     this.invalidateWorktreeScanCacheForRepo(repoId)
     invalidateAuthorizedRootsCacheForRepo(store, repoId)
     await metadataAndHistory
+    if (!archived && removalHostId === LOCAL_EXECUTION_HOST_ID) {
+      await removeWorktreeTemp(worktreeId)
+    }
   }
 
   async removeWorktreeMetadataAndHistory(

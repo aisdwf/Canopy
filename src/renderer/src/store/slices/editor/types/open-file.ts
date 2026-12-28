@@ -97,6 +97,7 @@ export type OpenFile = {
     | 'diff'
     | 'conflict-review'
     | 'markdown-preview'
+    | 'finch-context'
     | 'check-details'
     | 'git-graph'
     | 'pull-request'

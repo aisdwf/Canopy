@@ -5,6 +5,7 @@ import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
@@ -15,6 +16,7 @@ import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
 import { pruneWorktreePRRefreshAliases } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
+import { removeWorktreeTemp } from '../../../workspaces/worktree-temp'
 import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
@@ -115,19 +117,16 @@ export function removeWorktreeMetadataAndTransientState(
 }
 
 /** The purge for removals that deleted the checkout; also drops the workspace trust Orca wrote for it. */
-export function removeDeletedCheckoutMetadataAndTransientState(
+export async function removeDeletedCheckoutMetadataAndTransientState(
   context: Parameters<typeof removeWorktreeMetadataAndTransientState>[0],
   worktreeId: string,
   hostId?: ExecutionHostId,
   snapshotPruneBatchId?: string
 ): Promise<void> {
-  return removeWorktreeMetadataAndTransientState(
-    context,
-    worktreeId,
-    hostId,
-    snapshotPruneBatchId,
-    {
-      dropAgentTrust: true
-    }
-  )
+  await removeWorktreeMetadataAndTransientState(context, worktreeId, hostId, snapshotPruneBatchId, {
+    dropAgentTrust: true
+  })
+  if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    await removeWorktreeTemp(worktreeId)
+  }
 }

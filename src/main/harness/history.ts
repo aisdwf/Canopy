@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { thinkingModes } from '../../shared/harness'
+import { isThinkingMode, type ThinkingMode } from '../../shared/harness'
 import {
   deriveHarnessPreviewMessages,
   deriveHarnessSessionTitle,
@@ -57,6 +57,48 @@ const timingSchema = lazyZodSchema(() =>
   })
 )
 
+const stepsSchema = lazyZodSchema(() => {
+  const ms = z.number().nonnegative()
+  const count = z.number().int().nonnegative()
+  return z
+    .array(
+      z.object({
+        turn: count,
+        end: count,
+        model: z.string(),
+        status: z.enum(['ok', 'error', 'cancelled']),
+        elapsedMs: ms,
+        preparationMs: ms,
+        firstTokenMs: ms.optional(),
+        generationMs: ms.optional(),
+        decode: z.object({ reasoning: ms, text: ms, arguments: ms }).optional(),
+        inputTokens: count.optional(),
+        cachedInputTokens: count.optional(),
+        outputTokens: count.optional(),
+        windowTokens: count.optional(),
+        tools: z.array(
+          z.object({
+            elapsedMs: ms,
+            approvalMs: ms,
+            status: z.enum(['ok', 'error', 'denied', 'cancelled', 'skipped'])
+          })
+        ),
+        header: z
+          .array(
+            z.object({
+              kind: z.enum(['system', 'instructions', 'schema']),
+              label: z.string().optional(),
+              text: z.string()
+            })
+          )
+          .optional(),
+        userOverride: z.string().optional()
+      })
+    )
+    .optional()
+    .catch(undefined)
+})
+
 // Explicit fields prevent API keys, base URLs, headers or config revisions from entering history.
 const saveInputSchema = lazyZodSchema(() =>
   z.object({
@@ -69,8 +111,9 @@ const saveInputSchema = lazyZodSchema(() =>
     branch: z.string().optional(),
     modelId: z.string().optional(),
     modelName: z.string().optional(),
-    thinking: z.enum(thinkingModes).optional(),
+    thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
     permissionMode: z.enum(HARNESS_PERMISSION_MODES),
+    steps: stepsSchema,
     messages: z.array(harnessMessageSchema),
     timings: z.array(timingSchema.nullable()).optional()
   })
@@ -88,7 +131,7 @@ const storedSessionSchema = lazyZodSchema(() =>
     branch: z.string().optional(),
     modelId: z.string().optional(),
     modelName: z.string().optional(),
-    thinking: z.enum(thinkingModes).optional(),
+    thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
     permissionMode: z.enum(HARNESS_PERMISSION_MODES),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -99,6 +142,7 @@ const storedSessionSchema = lazyZodSchema(() =>
         text: z.string()
       })
     ),
+    steps: stepsSchema,
     messages: z.array(harnessMessageSchema),
     timings: z.array(timingSchema.nullable()).optional()
   })
@@ -121,6 +165,7 @@ function toSummary(session: HarnessStoredSession): HarnessSessionSummary {
     modelId: _m,
     thinking: _t,
     permissionMode: _p,
+    steps: _steps,
     messages: _msg,
     timings: _timings,
     ...rest
@@ -187,8 +232,13 @@ export async function saveHarnessSession(
       updatedAt: now,
       messageCount: parsed.messages.length,
       previewMessages: deriveHarnessPreviewMessages(parsed.messages),
+      steps: parsed.steps,
       messages: parsed.messages,
-      ...(parsed.timings ? { timings: parsed.timings } : existing?.timings ? { timings: existing.timings } : {})
+      ...(parsed.timings
+        ? { timings: parsed.timings }
+        : existing?.timings
+          ? { timings: existing.timings }
+          : {})
     }
     await stageCredentialFile(filePath, JSON.stringify(record), {
       createDirectory: true,

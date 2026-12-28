@@ -26,6 +26,7 @@ const SETTINGS_NAV_TARGETS = [
   'tasks',
   'appearance',
   'models',
+  'finch-tools',
   'chat',
   'input',
   'floating-workspace',

@@ -7,7 +7,9 @@ import {
   type HarnessSessionSaveInput,
   type HarnessTitleSource
 } from '../../../../../shared/harness-history'
-import type { SessionStore } from './harness-session'
+import { requestSnapshot, stepDuration } from './harness-observation'
+import { inferenceMetrics } from '../../../../../shared/native-chat/context-inspection'
+import type { SessionStore } from './harness-store'
 
 const saveQueues = new Map<string, Promise<void>>()
 
@@ -82,6 +84,7 @@ export function persistHarnessSession(args: {
     modelName: args.modelName,
     thinking: state.thinking,
     permissionMode: state.permissionMode,
+    steps: state.steps,
     messages: state.messages,
     timings: state.timings.map((item) => item ?? null)
   }
@@ -122,14 +125,34 @@ export async function hydrateHarnessSession(sessionId: string, store: SessionSto
     if (!saved || current.messages.length > 0 || current.running) {
       return
     }
+    const steps = saved.steps ?? []
+    const last = steps.findLastIndex((step) => step.status === 'ok')
+    const savedTimings = saved.timings?.map((item) => item ?? undefined) ?? []
+    const timings: typeof current.timings = savedTimings.slice()
+    let elapsedMs = 0
+    for (const [i, step] of steps.entries()) {
+      if (steps[i - 1]?.turn !== step.turn) {
+        elapsedMs = 0
+      }
+      elapsedMs += stepDuration(step)
+      const reply = saved.messages[step.end]
+      if (reply?.role === 'assistant' && !reply.tool_calls?.length) {
+        timings[step.end] = timings[step.end] ?? {
+          elapsedMs,
+          tokensPerSecond: inferenceMetrics({ ...step, entries: [] }).speed
+        }
+      }
+    }
     store.setState({
       title: saved.title,
       titleSource: saved.titleSource,
+      steps,
+      timings,
+      snapshot: last !== -1 ? requestSnapshot(steps, saved.messages, last) : undefined,
       modelId: saved.modelId,
       thinking: saved.thinking,
       permissionMode: saved.permissionMode,
       messages: saved.messages,
-      timings: saved.timings?.map((item) => item ?? undefined) ?? [],
       epoch: current.epoch + 1
     })
     if (saved.title && saved.title !== 'Finch') {

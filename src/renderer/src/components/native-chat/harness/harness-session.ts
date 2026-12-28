@@ -3,74 +3,32 @@ import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-re
 import { workflowContext } from './workflow-repositories'
 import { executeWorkflowTool } from './workflow-tools'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { createStore } from 'zustand/vanilla'
 import { buildWorkspaceFileContext } from '@/runtime/files/workspace-file-host-routing'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { inferenceMetrics } from '../../../../../shared/native-chat/context-inspection'
 import {
   availableHarnessTools,
   usesQwen38,
   type HarnessCall,
+  type HarnessConfig,
   type HarnessMessage,
-  type HarnessModel,
-  type HarnessSnapshot,
-  type ThinkingMode
+  type HarnessModel
 } from '../../../../../shared/harness'
-import {
-  normalizeHarnessSessionTitle,
-  type HarnessTitleSource
-} from '../../../../../shared/harness-history'
+import { normalizeHarnessSessionTitle } from '../../../../../shared/harness-history'
 import {
   persistHarnessSession,
   renameHarnessSessionTitle
 } from './harness-session-persistence'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import {
-  bounded,
-  executeTool,
-  readProjectInstructions,
-  type HarnessPermissionMode
-} from './harness-tools'
-import type { HarnessChange } from './harness-rewind'
+import { bounded, executeTool, readProjectInstructions } from './harness-tools'
+import type { HarnessStep, HarnessToolRun } from '../../../../../shared/harness-history'
+import { observedRequest } from './harness-observation'
+import { requestApproval, type SessionStore } from './harness-store'
 
-type Session = {
-  title?: string
-  titleSource?: HarnessTitleSource
-  modelId?: string
-  thinking?: ThinkingMode
-  permissionMode: HarnessPermissionMode
-  changes: HarnessChange[]
-  rewinding?: boolean
-  hydrating?: boolean
-  hydrated?: boolean
-  returnedPrompt?: string
-  epoch: number
-  messages: HarnessMessage[]
-  snapshot?: HarnessSnapshot
-  timings: NativeChatMessage['responseTiming'][]
-  partial: string
-  error: string
-  running?: AbortController
-  activeTool?: string
-  approval?: { description: string; answer: (accepted: boolean) => void }
-}
-
-export function createHarnessSession() {
-  return createStore<Session>(() => ({
-    permissionMode: 'ask',
-    messages: [],
-    timings: [],
-    changes: [],
-    epoch: 0,
-    partial: '',
-    error: ''
-  }))
-}
-export type SessionStore = ReturnType<typeof createHarnessSession>
+export { createHarnessSession, type SessionStore } from './harness-store'
 
 export function harnessFiles(worktree: Worktree, root: string) {
   const files = buildWorkspaceFileContext(worktree.id, root, worktree.runtimeOwnerEnvironmentId)
@@ -95,16 +53,6 @@ function lookupKey(call: HarnessCall): string | undefined {
   } catch {
     return undefined
   }
-}
-
-function requestApproval(store: SessionStore, description: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const answer = (accepted: boolean): void => {
-      store.setState({ approval: undefined })
-      resolve(accepted)
-    }
-    store.setState({ approval: { description, answer } })
-  })
 }
 
 function summarizeFirstMessageTitle(args: {
@@ -155,14 +103,13 @@ function summarizeFirstMessageTitle(args: {
     })
     .catch(() => {})
 }
-
 export async function sendTurn(
   sessionId: string,
   store: SessionStore,
   worktree: Worktree,
   model: HarnessModel,
   draft: string,
-  revision: string,
+  config: HarnessConfig,
   repos: readonly Repo[],
   executionHostId?: string
 ): Promise<void> {
@@ -198,6 +145,7 @@ export async function sendTurn(
     permissionMode: permission,
     partial: '',
     error: '',
+    live: { phase: 'prepare', startedAt },
     running: controller
   })
   persist()
@@ -206,31 +154,57 @@ export async function sendTurn(
     requestId: createNonSecureContextUuid(),
     workspace: root,
     modelId: model.id,
-    revision
+    revision: config.revision
   }
   const cancel = () => {
     store.getState().approval?.answer(false)
     void api.cancel(request.requestId).catch(() => {})
   }
   signal.addEventListener('abort', cancel, { once: true })
-  const unsubscribe = api.onText((id, text) => {
+  let nextStepAt = startedAt
+  let pending: HarnessStep | undefined
+  const recordTool = (run: HarnessToolRun) => {
+    update(({ steps }) => {
+      const step = steps.at(-1)
+      if (!step) {
+        return { messages }
+      }
+      return {
+        messages,
+        activeTool: undefined,
+        live: undefined,
+        steps: [...steps.slice(0, -1), { ...step, tools: [...step.tools, run] }]
+      }
+    })
+    persist()
+  }
+  const unsubscribe = api.onText((id, text, phase) => {
     if (id === request.requestId && !signal.aborted) {
-      update((state) => ({ partial: state.partial + text }))
+      update((state) => ({
+        partial: state.partial + text,
+        live:
+          phase && phase !== state.live?.phase
+            ? { phase, startedAt: performance.now() }
+            : state.live
+      }))
     }
   })
   try {
     const files = harnessFiles(worktree, root)
     const localWorkspace =
       files.target.kind === 'local' && !files.connectionId && !isWslUncPath(root)
-    const enabled = availableHarnessTools(model.tools, localWorkspace)
     const workflow = workflowContext(worktree, repos)
-    const entries = enabled.includes('read')
-      ? await readRuntimeDirectory(files, root, { followSymlinks: false })
-      : []
+    const read = availableHarnessTools(model, config.tools, { localWorkspace }).includes('read')
+    const entries = read ? await readRuntimeDirectory(files, root, { followSymlinks: false }) : []
     const svnWorkingCopy =
       !files.connectionId &&
       !isWslUncPath(root) &&
       entries.some((entry) => entry.name === '.svn' && entry.isDirectory && !entry.isSymlink)
+    const enabled = availableHarnessTools(model, config.tools, {
+      localWorkspace,
+      workflow,
+      svnWorkingCopy
+    })
     const context = {
       workflow,
       svnWorkingCopy,
@@ -246,6 +220,18 @@ export async function sendTurn(
     while (true) {
       signal.throwIfAborted()
       const finishWithResults = repeatedRounds >= 2
+      const requestedAt = performance.now()
+      pending = {
+        turn: prior.length,
+        end: messages.length,
+        model: modelName,
+        status: 'ok',
+        elapsedMs: 0,
+        preparationMs: requestedAt - nextStepAt,
+        tools: [],
+        windowTokens: model.contextWindow
+      }
+      update({ live: { phase: 'waiting', startedAt: requestedAt } })
       const { snapshot, ...reply } = await api.complete({
         ...request,
         ...context,
@@ -256,6 +242,15 @@ export async function sendTurn(
       if (finishWithResults && reply.tool_calls?.length) {
         throw new Error('Model repeated lookups after tools were disabled')
       }
+      const steps = store.getState().steps
+      const step = {
+        ...pending,
+        ...observedRequest(snapshot, steps, messages[prior.length]),
+        windowTokens: model.contextWindow ?? snapshot.windowTokens,
+        elapsedMs: performance.now() - requestedAt
+      }
+      pending = undefined
+      const completed = { steps: [...steps, step], live: undefined, snapshot, partial: '' }
       messages = [...messages, reply]
       if (!reply.tool_calls?.length) {
         const timings = store.getState().timings.slice()
@@ -264,14 +259,14 @@ export async function sendTurn(
           tokensPerSecond: inferenceMetrics(snapshot).speed,
           finishedAt: Date.now()
         }
-        update({ messages, timings, snapshot, partial: '' })
+        update({ messages, timings, ...completed })
         const currentTitleSource = store.getState().titleSource
         if (prior.length === 0 && (!currentTitleSource || currentTitleSource === 'auto')) {
           summarizeFirstMessageTitle({
             sessionId,
             store,
             model,
-            revision,
+            revision: config.revision,
             workspace: root,
             firstUserMessage: draft.trim(),
             localWorkspace
@@ -279,7 +274,8 @@ export async function sendTurn(
         }
         return
       }
-      update({ messages, snapshot, partial: '' })
+      update({ messages, ...completed })
+      nextStepAt = performance.now()
       persist()
       let onlyRepeats = true
       for (const call of reply.tool_calls) {
@@ -293,26 +289,23 @@ export async function sendTurn(
               content: '本轮已有相同查询的结果。请使用上文结果，或调整查询参数。'
             }
           ]
-          update({ messages })
-          persist()
+          recordTool({ elapsedMs: 0, approvalMs: 0, status: 'skipped' })
           continue
         }
         onlyRepeats = false
         if (!key) {
           lookups?.clear()
         }
-        update({ activeTool: call.function.name })
+        const toolStart = performance.now()
+        const tool = call.function.name
+        const run: HarnessToolRun = { status: 'ok', elapsedMs: 0, approvalMs: 0 }
+        update({ activeTool: tool, live: { phase: 'tool', tool, startedAt: toolStart } })
         let content: string
         try {
           content = await executeTool(call, {
             root,
             files,
-            enabled: [
-              ...enabled,
-              'set_title',
-              ...(workflow?.tools ?? []),
-              ...(svnWorkingCopy ? ['svn' as const] : [])
-            ],
+            enabled,
             permissionMode: permission,
             onSetTitle: async (title) => {
               const next = await renameHarnessSessionTitle({
@@ -340,26 +333,46 @@ export async function sendTurn(
               }),
             signal,
             shell: (command) => api.shell({ ...request, command }),
-            approve: (description) => requestApproval(store, description)
+            approve: async (description) => {
+              const wait = performance.now()
+              update({ live: { phase: 'approval', tool, startedAt: wait } })
+              const accepted = await requestApproval(store, description)
+              run.approvalMs += performance.now() - wait
+              if (!accepted) {
+                run.status = 'denied'
+              }
+              update({ live: { phase: 'tool', tool, startedAt: toolStart + run.approvalMs } })
+              return accepted
+            }
           })
           if (key) {
             lookups?.add(key)
           }
         } catch (error) {
+          run.status = 'error'
           content = `Error: ${errorMessage(error)}`
         }
         messages = [...messages, { role: 'tool', tool_call_id: call.id, content: bounded(content) }]
-        update({ messages, activeTool: undefined })
-        persist()
+        run.elapsedMs = performance.now() - toolStart
+        if (signal.aborted) {
+          run.status = 'cancelled'
+        }
+        nextStepAt += run.elapsedMs
+        recordTool(run)
       }
       repeatedRounds = onlyRepeats ? repeatedRounds + 1 : 0
     }
   } catch (error) {
+    if (pending) {
+      pending.status = signal.aborted ? 'cancelled' : 'error'
+      pending.elapsedMs = Math.max(0, performance.now() - nextStepAt - pending.preparationMs)
+      update({ steps: [...store.getState().steps, pending] })
+    }
     update({ error: signal.aborted ? 'stopped' : errorMessage(error) })
   } finally {
     unsubscribe()
     signal.removeEventListener('abort', cancel)
-    update({ running: undefined, activeTool: undefined, approval: undefined })
+    update({ live: undefined, running: undefined, activeTool: undefined, approval: undefined })
     persist()
   }
 }

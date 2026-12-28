@@ -27,7 +27,8 @@ import {
   NativeChatRewindDialogHost
 } from '../messages/actions/NativeChatRewindDialog'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
-import { SessionContextInspector } from '../usage/SessionContextInspector'
+import { openContextPage } from '../usage/open-context-page'
+import { OpenContextInspector } from '../usage/SessionContextInspector'
 import { groupContextEntries } from '../../../../../shared/native-chat/context-inspection'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
@@ -39,9 +40,6 @@ import { createHarnessSession, sendTurn } from './harness-session'
 import { hydrateHarnessSession } from './harness-session-persistence'
 import { useHarnessRewind } from './use-harness-rewind'
 import { harnessTranscript, harnessOptions } from './harness-native-chat'
-
-const emptyRequest = { entries: [] }
-const emptyJournal = [] as const
 
 export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Element {
   const { tabId, sessionId, isVisible, isFocusedGroup, target, agent } = props
@@ -106,7 +104,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
       window.removeEventListener('focus', refresh)
     }
   }, [isVisible, settingsOpen, store])
-  const model = config?.models.find((item) => item.id === modelId) ?? config?.models[0]
+  const model = modelId ? config?.models.find((item) => item.id === modelId) : config?.models[0]
+  const needsSelection = !model && Boolean(config?.models.length)
   const working = Boolean(running)
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const { messageListRef, revealLatest } = useNativeChatRevealLatest()
@@ -194,7 +193,9 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     runtime: target.kind === 'environment' ? 'remote' : 'local',
     runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
     sendBlockedReason: !model
-      ? t('myHarness.add', 'Add model')
+      ? needsSelection
+        ? t('myHarness.selectModel', 'Select a model')
+        : t('myHarness.add', 'Add model')
       : !root
         ? t('myHarness.workspace', 'Select a workspace')
         : undefined,
@@ -227,7 +228,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         workspace,
         model,
         text,
-        config.revision,
+        config,
         repos,
         tabExecutionHostId
       )
@@ -236,9 +237,16 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
       return true
     }
   }
+  const openContext = useMemo(
+    () =>
+      tab
+        ? () => openContextPage(tab.worktreeId, sessionId, t, tabExecutionHostId, props.groupId)
+        : null,
+    [tab, sessionId, t, tabExecutionHostId, props.groupId]
+  )
   const stop = () => running?.abort()
   const addModel =
-    config && !model ? (
+    config && !config.models.length ? (
       <Button variant="outline" size="sm" onClick={openModelSettings}>
         {t('myHarness.add', 'Add model')}
       </Button>
@@ -291,14 +299,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
           hidden={Boolean(approval)}
           className="contents"
         >
-          <SessionContextInspector
-            sessionKey={JSON.stringify([sessionId, epoch, model?.id])}
-            visible={isVisible && !approval}
-            rows={emptyJournal}
-            floor={0}
-            usage={contextUsage}
-            request={request ?? emptyRequest}
-          >
+          <OpenContextInspector.Provider value={openContext}>
             <NativeChatComposer
               ref={approval ? undefined : composerRef}
               inputOwnedByCard={Boolean(approval)}
@@ -323,7 +324,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
               }
               recallSource={{ messages: session.messages, commands: [] }}
             />
-          </SessionContextInspector>
+          </OpenContextInspector.Provider>
         </div>
       </NativeChatDock>
       <NativeChatRewindDialogHost controller={dialog} />

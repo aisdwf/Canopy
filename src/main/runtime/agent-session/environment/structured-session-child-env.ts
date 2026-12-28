@@ -21,7 +21,12 @@ import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/env
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  isValidEnvironmentVariableName,
+  overlayLaunchEnvironment
+} from '../../../../shared/shell/launch/environment-overlay'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { worktreeTempEnv } from '../../../workspaces/worktree-temp'
 import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
@@ -215,8 +220,9 @@ export function mergeSessionEnvironment(
 
 /** Merge project env, apply selected non-Codex CODEX_HOME, and seal the child process env. */
 export async function sealStructuredLaunchChildAsync(input: {
-  agent: string
-  sessionId: string
+  record: AgentSessionRecord
+  cwd: string
+  readOnly: boolean
   spawnToken: string
   env: Record<string, string>
   inheritedEnvToDelete: readonly string[]
@@ -228,8 +234,9 @@ export async function sealStructuredLaunchChildAsync(input: {
 }): Promise<SealedStructuredSessionChild> {
   // Enforce scrubbed keys and Windows case precedence when project env merges after part().
   const merged = mergeSessionEnvironment(input.sessionEnv, input.env, input.inheritedEnvToDelete)
+  const { provider: agent, location, sessionId } = input.record
   const withCodexHome = await withSelectedCodexHomeForOtherAgent({
-    agent: input.agent,
+    agent,
     env: merged.env,
     envBeforeSessionMerge: input.env,
     inheritedEnvToDelete: merged.inheritedEnvToDelete,
@@ -239,16 +246,25 @@ export async function sealStructuredLaunchChildAsync(input: {
     onPreparationError: (error) => {
       input.logger?.warn('selected Codex account home could not be prepared for chat launch', {
         scope: 'structured-launch-codex-home',
-        agent: input.agent,
+        agent,
         error
       })
     }
   })
-  return sealStructuredSessionChildAsync({
-    sessionId: input.sessionId,
+  const child = await sealStructuredSessionChildAsync({
+    sessionId,
     spawnToken: input.spawnToken,
     env: withCodexHome.env,
     inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
     ...(input.cliRuntimeCommand ? { cliRuntimeCommand: input.cliRuntimeCommand } : {})
   })
+  // Hermes shares one gateway across unrelated worktrees.
+  if (input.readOnly || location.workspaceKind !== 'git-worktree' || agent === 'hermes') {
+    return child
+  }
+  const temp = await worktreeTempEnv(input.cwd)
+  return {
+    ...overlayLaunchEnvironment(child, process.platform, temp),
+    commandEnv: { ...child.commandEnv, ...temp }
+  }
 }

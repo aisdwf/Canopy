@@ -38,6 +38,7 @@ const INTERFACE_PRIMARY_SECTIONS = new Set(['terminal', 'quick-commands', 'brows
 const INTERFACE_SECONDARY_SECTIONS = new Set([
   'appearance',
   'models',
+  'finch-tools',
   'chat',
   'input',
   'notifications',

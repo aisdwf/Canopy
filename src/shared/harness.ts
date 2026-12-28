@@ -11,8 +11,37 @@ export type HarnessTool = (typeof harnessTools)[number]
 
 export const harnessProfiles = ['auto', 'qwen38', 'standard'] as const
 export const thinkingModes = ['default', 'think', 'nothink'] as const
-export const thinkingFormats = ['template', 'parameter', 'think', 'command'] as const
-export type ThinkingMode = (typeof thinkingModes)[number]
+export const thinkingFormats = ['effort', 'template', 'parameter', 'think', 'command'] as const
+export type ThinkingMode = (typeof thinkingModes)[number] | `effort:${string}`
+export const reasoningLevelPattern = /^[a-zA-Z0-9_-]{1,48}$/
+
+export function isThinkingMode(value: unknown): value is ThinkingMode {
+  return (
+    typeof value === 'string' &&
+    (thinkingModes.some((mode) => mode === value) ||
+      (value.startsWith('effort:') && reasoningLevelPattern.test(value.slice(7))))
+  )
+}
+
+type ThinkingConfig = Pick<HarnessModel, 'thinking' | 'thinkingFormat' | 'reasoningLevels'>
+
+export function modelThinkingModes(model: ThinkingConfig): readonly ThinkingMode[] {
+  const levels =
+    model.reasoningLevels ??
+    (model.thinkingFormat === 'effort' ? ['low', 'medium', 'high'] : undefined)
+  if (!levels) {
+    return thinkingModes
+  }
+  return ['default', ...levels.map((level): ThinkingMode => `effort:${level}`)]
+}
+
+export function resolveThinking(model: ThinkingConfig, override?: ThinkingMode): ThinkingMode {
+  const modes = modelThinkingModes(model)
+  if (override && modes.includes(override)) {
+    return override
+  }
+  return model.thinking && modes.includes(model.thinking) ? model.thinking : 'default'
+}
 
 export function usesQwen38(model: Pick<HarnessModel, 'model' | 'profile'>): boolean {
   if (model.profile && model.profile !== 'auto') {
@@ -21,15 +50,32 @@ export function usesQwen38(model: Pick<HarnessModel, 'model' | 'profile'>): bool
   return /(?:^|[^a-z0-9])qwen[\s./:_-]*3[._-]?8[\s./:_-]*27b(?:$|[^a-z0-9])/i.test(model.model)
 }
 
-export function availableHarnessTools(
-  tools: HarnessTool[],
-  localWorkspace: boolean
-): HarnessTool[] {
-  return tools.filter((name) => name !== 'shell' || localWorkspace)
-}
-
-export type WorkflowTool = 'set_task_stage' | 'get_issue' | 'update_issue' | 'prepare_pr'
+export const workflowTools = ['set_task_stage', 'get_issue', 'update_issue', 'prepare_pr'] as const
+export type WorkflowTool = (typeof workflowTools)[number]
 export type SessionTool = HarnessTool | WorkflowTool | 'svn' | 'set_title'
+export const sessionTools = [...harnessTools, 'svn', ...workflowTools, 'set_title'] as const
+
+export function availableHarnessTools(
+  model: Pick<HarnessModel, 'tools' | 'toolCall'>,
+  tools: SessionTool[],
+  context: Pick<HarnessRequest, 'localWorkspace' | 'workflow' | 'svnWorkingCopy'>
+): SessionTool[] {
+  if (model.toolCall === false) {
+    return []
+  }
+  const enabled = harnessTools.filter(
+    (name) => (model.tools ?? tools).includes(name) && (name !== 'shell' || context.localWorkspace)
+  )
+  const available: SessionTool[] = [
+    ...enabled,
+    'set_title',
+    ...(context.workflow?.tools ?? []).filter((name) => tools.includes(name))
+  ]
+  if (context.svnWorkingCopy && enabled.includes('read') && tools.includes('svn')) {
+    available.push('svn')
+  }
+  return available
+}
 export type HarnessWorkflow = {
   tools: WorkflowTool[]
   instructions?: string
@@ -49,25 +95,30 @@ export type HarnessWorkflow = {
   }[]
 }
 
-export type HarnessModel = {
+export type HarnessCapabilities = {
+  contextWindow?: number
+  reasoningLevels?: string[]
+  toolCall?: boolean
+}
+
+export type HarnessModel = HarnessCapabilities & {
   id: string
   model: string
   displayName?: string
   temperature?: number
   maxTokens?: number
-  contextWindow?: number
   profile?: (typeof harnessProfiles)[number]
   thinking?: ThinkingMode
   thinkingFormat?: (typeof thinkingFormats)[number]
   baseUrl: string
   hasKey: boolean
-  tools: HarnessTool[]
+  tools?: HarnessTool[]
 }
 
-export type HarnessConfig = { revision: string; models: HarnessModel[] }
+export type HarnessConfig = { revision: string; models: HarnessModel[]; tools: SessionTool[] }
 export type HarnessGateway = { baseUrl: string; apiKey?: string; keySourceId?: string }
 export type HarnessCatalog =
-  | { models: string[]; contextWindows?: Record<string, number> }
+  | { models: string[]; capabilities: Record<string, HarnessCapabilities> }
   | {
       error: 'invalidUrl' | 'credentials' | 'network' | 'format' | 'timeout' | 'http'
       status?: number
@@ -99,7 +150,12 @@ export type HarnessCall = {
   function: { name: string; arguments: string }
 }
 export type HarnessReply = { role: 'assistant'; content: string | null; tool_calls?: HarnessCall[] }
-export type HarnessSnapshot = AgentSessionRequestSnapshot & { windowTokens?: number }
+export type HarnessPhase = 'reasoning' | 'text' | 'arguments'
+export type HarnessSnapshot = AgentSessionRequestSnapshot & {
+  windowTokens?: number
+  firstTokenMs?: number
+  decode?: Record<HarnessPhase, number>
+}
 export type HarnessCompletion = HarnessReply & { snapshot: HarnessSnapshot }
 export type HarnessMessage =
   | { role: 'user'; content: string }
@@ -132,7 +188,7 @@ export type HarnessApi = {
     }
   ) => Promise<string>
   cancel: (requestId: string) => Promise<void>
-  onText: (listener: (requestId: string, text: string) => void) => () => void
+  onText: (listener: (requestId: string, text: string, phase?: HarnessPhase) => void) => () => void
   listSessions: (scopePaths?: readonly string[]) => Promise<HarnessSessionSummary[]>
   loadSession: (sessionId: string) => Promise<HarnessStoredSession | null>
   saveSession: (input: HarnessSessionSaveInput) => Promise<HarnessSessionSummary | null>

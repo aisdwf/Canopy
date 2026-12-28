@@ -1,6 +1,6 @@
 import { AGENT_NAME } from '../../../../../shared/app-lifecycle/identity/app-identity'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { useEffect, useState } from 'react'
+import { createGatewayModel, syncGatewayModels, magpieUrl } from './gateway-models'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
@@ -14,42 +14,39 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { GatewayImport } from './GatewayImport'
+import { catalogError, GatewayImport } from './GatewayImport'
+import { useHarnessConfig } from './use-harness-config'
 import { ModelOptions } from './ModelOptions'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   harnessBaseUrl,
-  harnessTools,
-  type HarnessConfig,
+  type HarnessCapabilities,
   type HarnessInput,
   type HarnessGateway
 } from '../../../../../shared/harness'
+
+const modelDefaults = {
+  contextWindow: undefined,
+  reasoningLevels: undefined,
+  toolCall: undefined,
+  profile: undefined,
+  temperature: undefined,
+  maxTokens: undefined,
+  thinking: undefined,
+  thinkingFormat: undefined
+}
 
 type Draft = HarnessInput['models'][number]
 
 export function HarnessSettings(): React.JSX.Element {
   const t = useTranslate()
-  const [saved, setSaved] = useState<HarnessConfig>()
+  const { saved, setSaved, error, setError } = useHarnessConfig()
   const [draft, setDraft] = useState<HarnessInput>()
   const [adding, setAdding] = useState(false)
   const config: HarnessInput | undefined = draft ?? saved
   const [selected, setSelected] = useState('')
-  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    let active = true
-    void window.api.harness.load().then(
-      (value) => {
-        if (active) {
-          setSaved(value)
-        }
-      },
-      (reason) => setError(errorMessage(reason))
-    )
-    return () => {
-      active = false
-    }
-  }, [])
+  const [fetching, setFetching] = useState(false)
   const model = config?.models.find((item) => item.id === selected) ?? config?.models[0]
   function patch(values: Partial<Draft>): void {
     if (!model || !config) {
@@ -67,10 +64,12 @@ export function HarnessSettings(): React.JSX.Element {
     setSaving(true)
     setError('')
     try {
-      setSaved(await window.api.harness.save(next))
+      const result = await window.api.harness.save(next)
+      setSaved(result)
       setDraft(undefined)
       setAdding(false)
-      setSelected(selectId)
+      const index = next.models.findIndex((item) => item.id === selectId)
+      setSelected(result.models[index]?.id ?? '')
       toast.success(t('myHarness.saved', '{{agent}} settings saved', { agent: AGENT_NAME }))
     } catch (reason) {
       setError(errorMessage(reason))
@@ -81,20 +80,14 @@ export function HarnessSettings(): React.JSX.Element {
   function add(
     gateway: HarnessGateway,
     names: string[],
-    contextWindows?: Record<string, number>
+    capabilities?: Record<string, HarnessCapabilities>
   ): void {
     if (!saved) {
       return
     }
-    const additions = (names.length ? names : ['']).map((name) => ({
-      ...gateway,
-      id: createNonSecureContextUuid(),
-      model: name,
-      contextWindow:
-        contextWindows && Object.hasOwn(contextWindows, name) ? contextWindows[name] : undefined,
-      hasKey: Boolean(gateway.keySourceId),
-      tools: harnessTools.filter((tool) => tool !== 'shell')
-    }))
+    const additions = (names.length ? names : ['']).map((name) =>
+      createGatewayModel(gateway, name, capabilities)
+    )
     const next = { ...saved, models: [...saved.models, ...additions] }
     if (names.length) {
       void save(next, additions[0].id)
@@ -105,28 +98,98 @@ export function HarnessSettings(): React.JSX.Element {
       setError('')
     }
   }
+  async function sync(target: 'magpie' | 'selected'): Promise<void> {
+    if (!saved || fetching || saving || draft) {
+      return
+    }
+    const local = target === 'magpie'
+    const baseUrl = local ? magpieUrl : model?.baseUrl
+    if (!baseUrl) {
+      return
+    }
+    const source = local
+      ? saved.models.find((item) => item.hasKey && harnessBaseUrl(item.baseUrl) === magpieUrl)
+      : model
+    const gateway = { baseUrl, keySourceId: source?.hasKey ? source.id : undefined }
+    setError('')
+    setFetching(true)
+    try {
+      const catalog = await window.api.harness.listModels({ ...gateway, revision: saved.revision })
+      if ('error' in catalog) {
+        setError(catalogError(catalog, t))
+        return
+      }
+      if (!catalog.models.length) {
+        setError(
+          t(
+            'myHarness.empty',
+            'The gateway returned no models. Check permissions or enter a model ID manually.'
+          )
+        )
+        return
+      }
+      if (!local && model && !catalog.models.includes(model.model)) {
+        setError(
+          t(
+            'myHarness.missingModel',
+            'The gateway no longer lists this model. Add a model to choose a replacement.'
+          )
+        )
+        return
+      }
+      const models = syncGatewayModels(
+        saved.models,
+        gateway,
+        catalog,
+        local ? undefined : model?.id
+      )
+      await save({ ...saved, models }, selected || models[0].id)
+    } catch (reason) {
+      setError(errorMessage(reason))
+    } finally {
+      setFetching(false)
+    }
+  }
   function cancel(): void {
     setDraft(undefined)
     setAdding(false)
     setError('')
   }
   return (
-    <fieldset disabled={saving} className="@container/settings-section min-w-0 space-y-4 text-sm">
+    <fieldset
+      disabled={saving || fetching}
+      className="@container/settings-section min-w-0 space-y-4 text-sm"
+    >
       {saved && (adding || (!saved.models.length && !draft)) ? (
-        <GatewayImport config={saved} onAdd={add} onCancel={cancel} />
+        <GatewayImport
+          config={saved}
+          onAdd={add}
+          onCancel={cancel}
+          onMagpie={() => void sync('magpie')}
+        />
       ) : (
         config && (
           <SettingsGroup
-            title={t('myHarness.settings', '{{agent}} models and tools', { agent: AGENT_NAME })}
+            title={t('myHarness.settings', '{{agent}} models', { agent: AGENT_NAME })}
             action={
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!!draft}
-                onClick={() => setAdding(true)}
-              >
-                {t('myHarness.addGateway', 'Add model · Magpie / OpenAI')}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!!draft}
+                  onClick={() => void sync('magpie')}
+                >
+                  {t('myHarness.magpie', 'Connect local Magpie')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!!draft}
+                  onClick={() => setAdding(true)}
+                >
+                  {t('myHarness.addGateway', 'Add model')}
+                </Button>
+              </div>
             }
             wrapAction
           >
@@ -201,7 +264,7 @@ export function HarnessSettings(): React.JSX.Element {
                       onChange={(e) =>
                         patch({
                           baseUrl: e.target.value,
-                          contextWindow: undefined,
+                          ...modelDefaults,
                           hasKey: false,
                           apiKey: '',
                           keySourceId: undefined
@@ -223,7 +286,7 @@ export function HarnessSettings(): React.JSX.Element {
                       <Input
                         variant="code"
                         value={model.model}
-                        onChange={(e) => patch({ model: e.target.value, contextWindow: undefined })}
+                        onChange={(e) => patch({ model: e.target.value, ...modelDefaults })}
                       />
                     </label>
                     <label className="space-y-1.5">
@@ -250,6 +313,11 @@ export function HarnessSettings(): React.JSX.Element {
                       onClick={() => patch({ apiKey: '', hasKey: false, keySourceId: undefined })}
                     >
                       {t('myHarness.clearKey', 'Clear saved key')}
+                    </Button>
+                  )}
+                  {!draft && (
+                    <Button size="sm" variant="outline" onClick={() => void sync('selected')}>
+                      {t('myHarness.refreshModel', 'Refresh model capabilities')}
                     </Button>
                   )}
                   <ModelOptions model={model} patch={patch} />
@@ -282,6 +350,9 @@ export function HarnessSettings(): React.JSX.Element {
             </div>
           </SettingsGroup>
         )
+      )}
+      {fetching && !saving && (
+        <DelayedLoadingStatus label={t('myHarness.fetching', 'Fetching models…')} />
       )}
       {saving && <DelayedLoadingStatus label={t('myHarness.saving', 'Saving models…')} />}
       {error && (

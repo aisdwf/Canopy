@@ -8,6 +8,7 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
+const FinchContext = lazy(() => import('../native-chat/usage/FinchContext'))
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
 const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
@@ -113,6 +114,9 @@ export function RightSidebarPanelContent({
           {...loading}
           isVisible={rightSidebarOpen && effectiveTab === 'ports'}
         />
+      )}
+      {effectiveTab === 'finch-context' && rightSidebarOpen && (
+        <FinchContext.WithFallback {...loading} />
       )}
       {effectiveTab === 'vault' && (
         <AiVaultSidebarPanel.WithFallback

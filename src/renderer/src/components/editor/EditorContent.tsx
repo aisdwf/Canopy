@@ -1,3 +1,4 @@
+import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { GitGraphTab } from './git-graph/git-graph-tab'
 import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
@@ -29,6 +30,7 @@ import { appStoreActions } from '@/store/actions'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
+const FinchContext = lazy(() => import('../native-chat/usage/FinchContext'))
 const noopCloseMarkdownTableOfContents = (): void => {}
 
 export function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
@@ -141,6 +143,17 @@ export function EditorContent({
       activeFile.diffSource === 'combined-uncommitted' ||
       activeFile.diffSource === 'combined-branch' ||
       activeFile.diffSource === 'combined-commit')
+
+  if (activeFile.mode === 'finch-context') {
+    return (
+      <FinchContext.WithFallback
+        key={activeFile.id}
+        fallback={null}
+        recoveryEnabled={isVisible}
+        page={activeFile}
+      />
+    )
+  }
 
   if (activeFile.mode === 'git-graph') {
     return (
