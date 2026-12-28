@@ -103,6 +103,7 @@ export type QuickCreationRequestInput = {
 
 export type QuickSubmitOptions = {
   workflow?: WorktreeCreationRequest['workflow']
+  onResetForNextCreate?: () => void
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
   launchChoice?: AgentLaunchChoice

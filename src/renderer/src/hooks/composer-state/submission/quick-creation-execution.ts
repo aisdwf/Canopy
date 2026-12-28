@@ -282,6 +282,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
 
       if (createMultiple) {
         resetForNextCreate()
+        options?.onResetForNextCreate?.()
       } else {
         onCreated?.()
       }

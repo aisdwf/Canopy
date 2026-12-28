@@ -4,7 +4,6 @@ import type { ComposerModalData } from './composer-modal-data'
 
 /** The base a failed Create hands to Reopen; an untouched parent branch keeps yielding to a host change. */
 export function reopenedBaseBranch(
-  modalData: ComposerModalData,
   parentBranchPrefill: ParentBranchPrefill | undefined,
   cardProps: Pick<ComposerCardProps, 'baseBranch' | 'smartNameSelection'>
 ): Pick<ComposerModalData, 'initialBaseBranch' | 'initialBaseBranchStartPoint'> {
@@ -18,7 +17,6 @@ export function reopenedBaseBranch(
   )
   return {
     initialBaseBranch,
-    initialBaseBranchStartPoint:
-      modalData.initialBaseBranchStartPoint && !sourceOwnsBase ? 'chosen' : undefined
+    initialBaseBranchStartPoint: initialBaseBranch && !sourceOwnsBase ? 'chosen' : undefined
   }
 }
