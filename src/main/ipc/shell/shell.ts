@@ -18,10 +18,8 @@ import {
 } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { Store } from '../../persistence/loading-store/store'
-import {
-  launchExternalEditor,
-  resolveExternalEditorLaunchSpec
-} from '../../external-editors/external-editor-launch'
+import { launchExternalEditor } from '../../external-editors/external-editor-launch'
+import { launchLocalEditor } from '../../external-editors/local-editor-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -108,8 +106,7 @@ async function openInExternalEditor(
     return target
   }
   try {
-    // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
+    await launchLocalEditor(command, target.path, request.isWorkspace)
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }

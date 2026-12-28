@@ -18,6 +18,9 @@ export function resolveOpenInEditorCommand(
     return saved.find((app) => app.id === request.openInApplicationId)?.command ?? null
   }
   if (typeof request.builtInEditorId === 'string') {
+    if (request.builtInEditorId === 'visual-studio' && process.platform !== 'win32') {
+      return null
+    }
     return Object.hasOwn(builtIns, request.builtInEditorId)
       ? builtIns[request.builtInEditorId]
       : null
@@ -31,6 +34,8 @@ export function resolveOpenInEditorCommand(
   }
   // Older renderers send the command itself; honor it only when it is already known.
   const known =
-    saved.some((app) => app.command === command) || Object.values(builtIns).includes(command)
+    saved.some((app) => app.command === command) ||
+    (command !== BUILT_IN_EDITOR_COMMANDS['visual-studio'] &&
+      Object.values(builtIns).includes(command))
   return known ? command : null
 }

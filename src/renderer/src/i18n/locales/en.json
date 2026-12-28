@@ -9956,6 +9956,8 @@
           "61d6f612cf": "Saving..."
         },
         "WorktreeOpenInMenu": {
+          "visualStudio": "Visual Studio",
+          "editorLaunchFailed": "Could not start {{editor}}. Check that it is installed and the command is correct.",
           "localOnly": "Local only",
           "remoteSsh": "Remote SSH",
           "remoteRuntimeUnsupported": "Opening this path in a local app is not available.",

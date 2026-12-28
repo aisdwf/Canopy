@@ -27,6 +27,10 @@ export function isVsCodeLauncherExecutable(command: string): boolean {
   return VSCODE_LAUNCHER_NAMES.has(getLauncherName(command))
 }
 
+export function isVisualStudioLauncherExecutable(command: string): boolean {
+  return getLauncherName(command) === 'devenv'
+}
+
 export function isCursorLauncherExecutable(command: string): boolean {
   return (
     CURSOR_LAUNCHER_NAMES.has(getLauncherName(command)) ||

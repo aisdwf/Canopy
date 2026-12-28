@@ -3,6 +3,7 @@ import type { OpenInApplication } from '../../ui-chrome/ui-chrome-types'
 export const OPEN_IN_APPLICATIONS_MAX = 8
 export const BUILT_IN_EDITOR_COMMANDS = {
   vscode: 'code',
+  'visual-studio': 'devenv.exe',
   cursor: 'cursor',
   zed: 'zed',
   // Devin Desktop (formerly Windsurf) installs this launcher; `devin` is the Devin CLI agent.

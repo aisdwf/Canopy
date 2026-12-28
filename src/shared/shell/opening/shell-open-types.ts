@@ -6,6 +6,8 @@ export type ShellOpenExternalEditorRequest = {
   /** Id of a persisted Open In application; main launches its saved command. */
   openInApplicationId?: string
   builtInEditorId?: BuiltInEditorId
+  /** Only workspace menus opt into project discovery. */
+  isWorkspace?: boolean
   /** Legacy callers only; main accepts it solely when it equals a saved or built-in command. */
   command?: string
   connectionId?: string | null

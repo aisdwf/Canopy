@@ -16,6 +16,7 @@ import {
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLocalFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { OpenInApplicationIcon } from '@/lib/files/os-open/open-in-app-catalog'
 import { getExternalEditorOpenCapability } from '@/lib/files/os-open/external-editor-open-capability'
 import {
@@ -26,6 +27,15 @@ import type { WorkspaceOwnerRef } from '@/lib/workspace/ownership/resolve-owner'
 import { NO_OPEN_IN_APPLICATIONS } from '@/lib/files/os-open/open-in-application-selection'
 import { showOpenFailureToast } from './worktree-open-failure-toast'
 import type { OpenInApplication } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import {
+  BUILT_IN_EDITOR_COMMANDS,
+  type BuiltInEditorId
+} from '../../../../../../shared/editor/launch/open-in-applications'
+import {
+  isCursorLauncherExecutable,
+  isVisualStudioLauncherExecutable,
+  isVsCodeLauncherExecutable
+} from '../../../../../../shared/editor/launch/remote-ssh-editor-launcher'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -46,21 +56,45 @@ export type OpenInMenuEntry = {
   label: string
   target: 'external-editor' | 'file-manager'
   command?: string
+  builtInEditorId?: BuiltInEditorId
 }
 
 export function getWorktreeOpenInEntries(
   openInApplications: readonly OpenInApplication[],
-  fileManagerLabel: string
+  fileManagerLabel: string,
+  t: Translate = translate
 ): OpenInMenuEntry[] {
-  return [
-    ...openInApplications.map((application) => ({
-      id: application.id,
-      label: application.label,
-      target: 'external-editor' as const,
-      command: application.command
-    })),
-    { id: 'file-manager', label: fileManagerLabel, target: 'file-manager' }
-  ]
+  const entries: OpenInMenuEntry[] = openInApplications.map((application) => ({
+    ...application,
+    target: 'external-editor'
+  }))
+  if (
+    !openInApplications.some(
+      ({ command }) => isVsCodeLauncherExecutable(command) && !isCursorLauncherExecutable(command)
+    )
+  ) {
+    entries.push({
+      id: 'builtin:vscode',
+      builtInEditorId: 'vscode',
+      label: t('auto.lib.open.in.app.catalog.173553f73a', 'VS Code'),
+      command: BUILT_IN_EDITOR_COMMANDS.vscode,
+      target: 'external-editor'
+    })
+  }
+  if (
+    isWindowsDesktopClient() &&
+    !openInApplications.some(({ command }) => isVisualStudioLauncherExecutable(command))
+  ) {
+    entries.push({
+      id: 'builtin:visual-studio',
+      builtInEditorId: 'visual-studio',
+      label: t('auto.components.sidebar.WorktreeOpenInMenu.visualStudio', 'Visual Studio'),
+      command: BUILT_IN_EDITOR_COMMANDS['visual-studio'],
+      target: 'external-editor'
+    })
+  }
+  entries.push({ id: 'file-manager', label: fileManagerLabel, target: 'file-manager' })
+  return entries
 }
 
 export function getOpenInEntryAvailability(
@@ -142,6 +176,8 @@ export async function openWorktreePath(args: {
   workspace?: WorkspaceOwnerRef | null
   /** Saved Open In application; `command` only drives renderer capability checks. */
   openInApplicationId?: string
+  builtInEditorId?: BuiltInEditorId
+  editorLabel?: string
   command?: string
   subject?: 'workspace' | 'path'
 }): Promise<void> {
@@ -185,11 +221,18 @@ export async function openWorktreePath(args: {
       : await window.api.shell.openInExternalEditor({
           path: args.worktreePath,
           openInApplicationId: args.openInApplicationId,
+          builtInEditorId: args.builtInEditorId,
+          isWorkspace: args.subject !== 'path',
           connectionId: editorConnectionId,
           ownerHostId: owner
         })
   if (!result.ok) {
-    showOpenFailureToast(result, Boolean(editorConnectionId?.trim()), args.subject)
+    showOpenFailureToast(
+      result,
+      Boolean(editorConnectionId?.trim()),
+      args.subject,
+      args.editorLabel
+    )
   }
 }
 
@@ -201,7 +244,7 @@ function useOpenInWorktreePath({
   workspace
 }: WorktreeOpenInMenuItemsProps): (entry: OpenInMenuEntry) => Promise<void> {
   return useCallback(
-    async ({ target, id, command }) => {
+    async ({ target, id, command, builtInEditorId, label }) => {
       await openWorktreePath({
         target,
         worktreePath,
@@ -209,7 +252,9 @@ function useOpenInWorktreePath({
         runtimeEnvironmentId,
         ownerUnresolved,
         workspace,
-        openInApplicationId: target === 'external-editor' ? id : undefined,
+        openInApplicationId: target === 'external-editor' && !builtInEditorId ? id : undefined,
+        builtInEditorId,
+        editorLabel: target === 'external-editor' ? label : undefined,
         command
       })
     },
@@ -240,7 +285,7 @@ export function WorktreeOpenInMenuItems({
   )
   const runtimeSshHost = useAppStore(useShallow((s) => getWorkspaceEditorSshHost(s, workspace)))
   const fileManagerLabel = getLocalFileManagerLabel()
-  const entries = getWorktreeOpenInEntries(openInApplications, fileManagerLabel)
+  const entries = getWorktreeOpenInEntries(openInApplications, fileManagerLabel, t)
 
   return (
     <>

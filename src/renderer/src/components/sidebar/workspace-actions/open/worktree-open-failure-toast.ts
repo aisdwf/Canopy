@@ -5,8 +5,19 @@ import type { ShellOpenExternalEditorResult } from '../../../../../../shared/she
 export function showOpenFailureToast(
   result: Exclude<ShellOpenExternalEditorResult, { ok: true }>,
   remote: boolean,
-  subject: 'workspace' | 'path' = 'workspace'
+  subject: 'workspace' | 'path' = 'workspace',
+  editorLabel?: string
 ): void {
+  if (result.reason === 'launch-failed' && editorLabel) {
+    toast.error(
+      translate(
+        'auto.components.sidebar.WorktreeOpenInMenu.editorLaunchFailed',
+        'Could not start {{editor}}. Check that it is installed and the command is correct.',
+        { editor: editorLabel }
+      )
+    )
+    return
+  }
   if (result.reason === 'remote-runtime-unsupported') {
     toast.error(
       translate(

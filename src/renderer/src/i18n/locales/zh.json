@@ -8727,6 +8727,8 @@
           "61d6f612cf": "保存中..."
         },
         "WorktreeOpenInMenu": {
+          "visualStudio": "Visual Studio",
+          "editorLaunchFailed": "无法启动 {{editor}}。请检查是否已安装该应用，以及启动命令是否正确。",
           "1417fd8380": "自定义应用程序...",
           "8009ab69a6": "打开于",
           "bd0e8159f8": "检查本机上的编辑器命令或文件管理器配置",
