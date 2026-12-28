@@ -157,7 +157,7 @@ export async function sendTurn(
     }
     const lookups = usesQwen38(model) ? new Set<string>() : undefined
     let repeatedRounds = 0
-    for (let round = 0; round < 20; round++) {
+    while (true) {
       signal.throwIfAborted()
       const finishWithResults = repeatedRounds >= 2
       const reply = await api.complete({ ...request, ...context, messages, finishWithResults })
@@ -227,7 +227,6 @@ export async function sendTurn(
       }
       repeatedRounds = onlyRepeats ? repeatedRounds + 1 : 0
     }
-    throw new Error('Tool round limit reached (20)')
   } catch (error) {
     update({ error: signal.aborted ? 'stopped' : errorMessage(error) })
   } finally {
