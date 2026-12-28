@@ -5,6 +5,7 @@ import { GiteaIcon } from '@/components/icons/GiteaIcon'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GiteaConnection } from '../../../../../shared/source-control/gitea-board'
@@ -67,7 +68,7 @@ export function ConnectionForm({
       <p className="text-sm text-muted-foreground">
         {t(
           'myHarness.board.summary',
-          'Track issues assigned to you or created by you, including closed issues updated in the last 90 days.'
+          'Track issues assigned to you or created by you. Choose how long completed issues appear on the board.'
         )}
       </p>
       <label className="space-y-2">
@@ -191,6 +192,10 @@ export function BoardPreferences({
             onSave({
               ...prefs,
               repos,
+              doneLabels: String(values.get('doneLabels'))
+                .split(/[\n,，]/)
+                .map((name) => name.trim())
+                .filter(Boolean),
               days: [0, 1, 2].map((i) => Number(values.get(`P${i}`))),
               staleDays: Number(values.get('stale'))
             })
@@ -256,6 +261,18 @@ export function BoardPreferences({
                 </label>
               ))}
           </div>
+          <label className="space-y-2 border-t pt-4">
+            <span className="font-medium">
+              {t('myHarness.board.doneLabels', 'Completion labels')}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t(
+                'myHarness.board.doneHint',
+                'A closed issue is done if any label matches. Other closed issues stay in retesting. Enter one label per line or leave blank to count all closed issues as done.'
+              )}
+            </span>
+            <Textarea name="doneLabels" defaultValue={prefs.doneLabels.join('\n')} />
+          </label>
           <h3 className="border-t pt-4 font-medium">
             {t('myHarness.board.sla', 'Days from creation when no due date is set')}
           </h3>

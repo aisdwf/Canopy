@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeGitHubLabelList } from '../../shared/github/work-items/label-colors'
 import type {
   GiteaIssue,
   GiteaSnapshot,
@@ -24,12 +25,16 @@ const issue = z.object({
   assignees: user.array().nullish(),
   assignee: user.nullish(),
   labels: z
-    .union([z.string(), z.object({ name: z.string() })])
+    .union([
+      z.string(),
+      z.object({ name: z.string(), color: z.string().optional().catch(undefined) })
+    ])
     .array()
     .nullish(),
   comments: z.number().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
+  closed_at: z.string().nullish(),
   due_date: z.string().nullish(),
   pull_request: z.unknown().optional()
 })
@@ -112,15 +117,13 @@ export async function boardRepos(auth: BoardCredentials): Promise<string[]> {
 
 export async function boardSnapshot(auth: BoardCredentials): Promise<GiteaSnapshot> {
   const login = await boardLogin(auth)
-  const since = new Date(Date.now() - 90 * 86400000).toISOString()
   const results = await Promise.allSettled(
     ['assigned', 'created'].flatMap((filter) =>
       ['open', 'closed'].map((state) =>
         pages(auth, '/repos/issues/search', {
           type: 'issues',
           state,
-          [filter]: 'true',
-          ...(state === 'closed' ? { since } : {})
+          [filter]: 'true'
         })
       )
     )
@@ -151,6 +154,7 @@ export async function boardSnapshot(auth: BoardCredentials): Promise<GiteaSnapsh
       const due = Date.parse(row.due_date ?? '')
       const updated = Date.parse(row.updated_at)
       const created = Date.parse(row.created_at)
+      const closedAt = Date.parse(row.closed_at ?? '')
       if (!Number.isFinite(created) || !Number.isFinite(updated)) {
         partial = true
         continue
@@ -168,10 +172,11 @@ export async function boardSnapshot(auth: BoardCredentials): Promise<GiteaSnapsh
         url: `${base}/${repoPath(repo)}/issues/${row.number}`,
         author: row.user?.login ?? '',
         assignees: (row.assignees ?? (row.assignee ? [row.assignee] : [])).map((a) => a.login),
-        labels: (row.labels ?? []).map((label) => (typeof label === 'string' ? label : label.name)),
+        ...normalizeGitHubLabelList(row.labels ?? []),
         comments: row.comments ?? 0,
         created,
         updated,
+        closedAt: row.state === 'closed' && closedAt >= created ? closedAt : null,
         due: due > 0 ? due : null
       })
     }

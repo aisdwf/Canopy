@@ -5,16 +5,20 @@ import type {
   GiteaSnapshot,
   GiteaTimeline
 } from '../../../../../shared/source-control/gitea-board'
-import { defaults, stages, type Preferences } from './board-model'
+import { defaults, doneRanges, stages, type Preferences } from './board-model'
 
 const preferencesSchema = z.object({
   repos: z.array(z.string()),
   days: z.array(z.number().positive()).length(3),
   staleDays: z.number().positive(),
+  doneLabels: z.array(z.string()).default(defaults.doneLabels),
+  showDone: z.boolean().default(defaults.showDone),
+  doneDays: z.literal(doneRanges).catch(defaults.doneDays),
   marks: z.record(
     z.string(),
     z.object({
       stage: z.enum(stages).optional(),
+      doneAt: z.number().optional(),
       hidden: z.boolean().optional(),
       note: z.string().optional(),
       duplicate: z.string().optional()
@@ -70,7 +74,7 @@ export function useTimelines(snapshot: GiteaSnapshot, repos: string[], selected?
   const latest = useRef(new Map<string, Entry>())
   const inFlight = useRef(new Map<string, Promise<GiteaTimeline | null>>())
   const [cache, setCache] = useState<Map<string, Entry>>(new Map())
-  const [retry, setRetry] = useState(0)
+  const [revision, setRevision] = useState(0)
   const { scope, issues } = snapshot
   useEffect(() => {
     let cancelled = false
@@ -105,7 +109,11 @@ export function useTimelines(snapshot: GiteaSnapshot, repos: string[], selected?
           request = window.api.giteaBoard
             .timeline(scope, item.id)
             .catch(() => null)
-            .finally(() => requests.delete(key))
+            .finally(() => {
+              if (requests.get(key) === request) {
+                requests.delete(key)
+              }
+            })
           requests.set(key, request)
         }
         const data = await request
@@ -126,6 +134,13 @@ export function useTimelines(snapshot: GiteaSnapshot, repos: string[], selected?
       cancelled = true
       clearTimeout(flush)
     }
-  }, [issues, scope, repos, selected, retry])
-  return { cache, retry: () => setRetry((value) => value + 1) }
+  }, [issues, scope, repos, selected, revision])
+  function retry() {
+    if (selected) {
+      latest.current.delete(selected.id)
+      inFlight.current.delete(JSON.stringify([selected.id, selected.updated]))
+    }
+    setRevision((value) => value + 1)
+  }
+  return { cache, retry }
 }

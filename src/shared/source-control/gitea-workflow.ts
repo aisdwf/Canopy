@@ -15,6 +15,7 @@ export type IssueAction = {
   state?: 'closed' | 'open'
   comment?: string
   addLabels?: string[]
+  removeLabel?: string
   dependsOnIssueForPr?: string
 }
 

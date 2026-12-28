@@ -150,7 +150,8 @@ const api = {
   hostedReview: hostedReviewApi,
   gl: glApi,
   giteaBoard: {
-    issue: (action) => ipcRenderer.invoke('giteaBoard:issue', action),
+    issue: (action, scope) => ipcRenderer.invoke('giteaBoard:issue', action, scope),
+    labels: (scope, id) => ipcRenderer.invoke('giteaBoard:labels', scope, id),
     status: () => ipcRenderer.invoke('giteaBoard:status'),
     connect: (url, token) => ipcRenderer.invoke('giteaBoard:connect', url, token),
     disconnect: () => ipcRenderer.invoke('giteaBoard:disconnect'),

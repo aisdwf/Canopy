@@ -10,9 +10,15 @@ const action = z.strictObject({
   state: z.enum(['closed', 'open']).optional(),
   comment: z.string().trim().min(1).optional(),
   addLabels: z.array(z.string().trim().min(1)).optional(),
+  removeLabel: z.string().min(1).optional(),
   dependsOnIssueForPr: z.string().min(1).optional()
 })
-const label = z.object({ id: z.number(), name: z.string() })
+const label = z.object({ id: z.number().int().positive(), name: z.string() })
+export async function repositoryLabels(auth: BoardCredentials, issue: string) {
+  const ref = parseGiteaReference(issue, auth.apiBaseUrl)
+  return label.array().parse(await pages(auth, `/repos/${ref.path}/labels`))
+}
+
 const issueSchema = z.object({
   id: z.number(),
   number: z.number(),
@@ -33,7 +39,7 @@ export async function runIssueAction(
   const repo = `/repos/${ref.path}`
   const path = `${repo}/issues/${ref.number}`
   const options = { authConfig: auth, redirect: 'error' as const, timeoutMs: 20000 }
-  async function write(target: string, method: 'POST' | 'PATCH', body: unknown) {
+  async function write(target: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown) {
     const response = await mainSessionFetch(base + target, {
       method,
       redirect: 'error',
@@ -58,7 +64,7 @@ export async function runIssueAction(
     (name) => !row.labels?.some((item) => item.name === name)
   )
   if (additions.length) {
-    const labels = label.array().parse(await pages(auth, `${repo}/labels`))
+    const labels = await repositoryLabels(auth, args.issue)
     const ids = additions.map((name) => {
       const item = labels.find((entry) => entry.name === name)
       if (!item) {
@@ -67,6 +73,10 @@ export async function runIssueAction(
       return item.id
     })
     await write(`${path}/labels`, 'POST', { labels: ids })
+  }
+  const removal = row.labels?.find((item) => item.name === args.removeLabel)
+  if (removal) {
+    await write(`${path}/labels/${removal.id}`, 'DELETE')
   }
   if (args.dependsOnIssueForPr) {
     const pr = parseGiteaReference(args.dependsOnIssueForPr, base, 'pulls')
@@ -91,7 +101,7 @@ export async function runIssueAction(
   if (args.state && args.state !== row.state) {
     await write(path, 'PATCH', { state: args.state })
   }
-  if (additions.length || args.state) {
+  if (additions.length || removal || args.state) {
     row = await read()
     if (args.state && row.state !== args.state) {
       throw new Error('Issue 状态更新未生效')

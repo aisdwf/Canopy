@@ -2,14 +2,32 @@ import type { GiteaIssue, GiteaTimeline } from '../../../../../shared/source-con
 
 export const stages = ['pending', 'replied', 'retesting', 'done'] as const
 export type Stage = (typeof stages)[number]
-export type Mark = { stage?: Stage; hidden?: boolean; note?: string; duplicate?: string }
+export type Mark = {
+  stage?: Stage
+  doneAt?: number
+  hidden?: boolean
+  note?: string
+  duplicate?: string
+}
+export const doneRanges = [7, 14, 30, 90, 0] as const
 export type Preferences = {
   repos: string[]
   marks: Record<string, Mark>
   days: number[]
   staleDays: number
+  doneLabels: string[]
+  showDone: boolean
+  doneDays: (typeof doneRanges)[number]
 }
-export const defaults: Preferences = { repos: [], marks: {}, days: [1, 2, 3], staleDays: 1 }
+export const defaults: Preferences = {
+  repos: [],
+  marks: {},
+  days: [1, 2, 3],
+  staleDays: 1,
+  doneLabels: ['workflow::verified', 'to be release'],
+  showDone: true,
+  doneDays: 7
+}
 const day = 86400000
 
 export function classify(
@@ -20,9 +38,10 @@ export function classify(
   now: number
 ) {
   const mark = preferences.marks[issue.id] ?? {}
-  const labels = issue.labels.map((label) => label.toLowerCase())
-  const verified = labels.some((label) => /(?:^|[^a-z])verified$|验证|验收|已验/.test(label))
-  const fixed = labels.some((label) => /(?:^|[^a-z])fixed$|修复|已修/.test(label))
+  const labels = issue.labels.map((label) => label.trim().toLowerCase())
+  const done =
+    preferences.doneLabels.length === 0 ||
+    preferences.doneLabels.some((name) => labels.includes(name.toLowerCase()))
   const priority = ['P0', 'P1', 'P2'].find((p) =>
     labels.some((label) => new RegExp(`${p}(?![0-9])`, 'i').test(label))
   )
@@ -31,9 +50,9 @@ export function classify(
     ? issue.comments
       ? 'replied'
       : 'pending'
-    : fixed && !verified
-      ? 'retesting'
-      : 'done'
+    : done
+      ? 'done'
+      : 'retesting'
   const deadline =
     issue.due ?? (priority ? issue.created + preferences.days[Number(priority[1])] * day : null)
   const mine = timeline?.events.filter((e) => e.actor === login)
@@ -49,11 +68,18 @@ export function classify(
   const stale = Boolean(
     open && known && now - (mine?.at(-1)?.at ?? issue.created) >= preferences.staleDays * day
   )
+  const stage = mark.stage ?? automatic
+  const doneAt = stage === 'done' ? (mark.doneAt ?? issue.closedAt ?? issue.updated) : null
   return {
     issue,
     mark,
     priority,
-    stage: mark.stage ?? automatic,
+    stage,
+    doneAt,
+    visibleByCompletion:
+      doneAt === null ||
+      (preferences.showDone &&
+        (preferences.doneDays === 0 || doneAt >= now - preferences.doneDays * day)),
     automatic,
     deadline,
     remaining,
