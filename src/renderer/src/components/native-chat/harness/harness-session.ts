@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { workflowContext } from './workflow-repositories'
 import { executeWorkflowTool } from './workflow-tools'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -146,13 +147,21 @@ export async function sendTurn(
       files.target.kind === 'local' && !files.connectionId && !isWslUncPath(root)
     const enabled = availableHarnessTools(model.tools, localWorkspace)
     const workflow = workflowContext(worktree, repos)
+    const entries = enabled.includes('read')
+      ? await readRuntimeDirectory(files, root, { followSymlinks: false })
+      : []
+    const svnWorkingCopy =
+      !files.connectionId &&
+      !isWslUncPath(root) &&
+      entries.some((entry) => entry.name === '.svn' && entry.isDirectory && !entry.isSymlink)
     const context = {
       workflow,
+      svnWorkingCopy,
       thinking: override,
       localWorkspace,
       branch: !worktree.unverified && root === worktree.path ? worktree.branch : undefined,
       instructions: enabled.includes('read')
-        ? await readProjectInstructions(files, root)
+        ? await readProjectInstructions(files, root, entries)
         : undefined
     }
     const lookups = usesQwen38(model) ? new Set<string>() : undefined
@@ -195,7 +204,11 @@ export async function sendTurn(
           content = await executeTool(call, {
             root,
             files,
-            enabled: [...enabled, ...(workflow?.tools ?? [])],
+            enabled: [
+              ...enabled,
+              ...(workflow?.tools ?? []),
+              ...(svnWorkingCopy ? ['svn' as const] : [])
+            ],
             permissionMode: permission,
             onChange: (change) =>
               update((state) => ({

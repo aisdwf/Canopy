@@ -1321,6 +1321,7 @@
     "ssh.removeTarget",
     "ssh.updateTarget",
     "stats.summary",
+    "svn.run",
     "terminal.getAutoRestoreFit",
     "terminal.setAutoRestoreFit",
     "terminal.subscribeClaudeAgentViews",

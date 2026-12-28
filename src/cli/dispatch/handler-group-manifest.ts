@@ -101,6 +101,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   ...WORKTREE_HANDLER_GROUPS,
   {
+    name: 'svn',
+    keys: ['svn status', 'svn diff', 'svn add', 'svn update', 'svn commit'],
+    load: async () => (await import('../files/svn.js')).SVN_HANDLERS
+  },
+  {
     name: 'file',
     keys: ['file open', 'file diff', 'file open-changed'],
     load: async () => (await import('../files/file.js')).FILE_HANDLERS

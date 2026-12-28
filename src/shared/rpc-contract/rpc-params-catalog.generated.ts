@@ -1055,6 +1055,7 @@ import {
   HostedReviewDetectProvider,
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
+import { SvnParams } from './source-control/svn-params'
 import {
   DictationChunk,
   DictationHandle,
@@ -2549,6 +2550,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'ssh.updateTarget': SshTargetUpdate,
   'stats.summary': null,
   'status.get': StatusGetParams,
+  'svn.run': SvnParams,
   'terminal.ackOutput': TerminalAckOutput,
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,

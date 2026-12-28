@@ -13,6 +13,22 @@ const directory = () =>
     )
 const query = () => z.string().min(1).max(2048)
 export const toolSchemas = {
+  svn: lazyZodSchema(() =>
+    z
+      .strictObject({
+        action: z.enum(['status', 'diff', 'add', 'update', 'commit']),
+        path: path().optional().describe('For diff only. Exact path from status.'),
+        paths: z
+          .array(path())
+          .min(1)
+          .optional()
+          .describe('For add or commit only. Exact paths from status.'),
+        message: z.string().trim().min(1).optional().describe('For commit only.')
+      })
+      .describe(
+        'Inspect SVN changes. Use this tool for all SVN writes, which require user approval.'
+      )
+  ),
   set_task_stage: lazyZodSchema(() =>
     z
       .strictObject({ stage: z.enum(['research', 'in-progress', 'manual-verification']) })
