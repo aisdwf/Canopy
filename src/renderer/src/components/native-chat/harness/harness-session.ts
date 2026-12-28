@@ -20,6 +20,7 @@ import {
   type HarnessSnapshot,
   type ThinkingMode
 } from '../../../../../shared/harness'
+import { persistHarnessSession } from './harness-session-persistence'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   bounded,
@@ -35,6 +36,8 @@ type Session = {
   permissionMode: HarnessPermissionMode
   changes: HarnessChange[]
   rewinding?: boolean
+  hydrating?: boolean
+  hydrated?: boolean
   returnedPrompt?: string
   epoch: number
   messages: HarnessMessage[]
@@ -96,12 +99,14 @@ function requestApproval(store: SessionStore, description: string): Promise<bool
 }
 
 export async function sendTurn(
+  sessionId: string,
   store: SessionStore,
   worktree: Worktree,
   model: HarnessModel,
   draft: string,
   revision: string,
-  repos: readonly Repo[]
+  repos: readonly Repo[],
+  executionHostId?: string
 ): Promise<void> {
   const {
     messages: prior,
@@ -123,6 +128,10 @@ export async function sendTurn(
   const update = store.setState
   const override = modelId === model.id ? thinking : undefined
   const permission = modelId === model.id ? permissionMode : 'ask'
+  const modelName = model.displayName || model.model
+  const persist = (): void => {
+    persistHarnessSession({ sessionId, store, worktree, executionHostId, modelName })
+  }
   update({
     messages,
     modelId: model.id,
@@ -133,6 +142,7 @@ export async function sendTurn(
     error: '',
     running: controller
   })
+  persist()
   const api = window.api.harness
   const request = {
     requestId: createNonSecureContextUuid(),
@@ -199,6 +209,7 @@ export async function sendTurn(
         return
       }
       update({ messages, snapshot, partial: '' })
+      persist()
       let onlyRepeats = true
       for (const call of reply.tool_calls) {
         const key = lookups && lookupKey(call)
@@ -212,6 +223,7 @@ export async function sendTurn(
             }
           ]
           update({ messages })
+          persist()
           continue
         }
         onlyRepeats = false
@@ -257,6 +269,7 @@ export async function sendTurn(
         }
         messages = [...messages, { role: 'tool', tool_call_id: call.id, content: bounded(content) }]
         update({ messages, activeTool: undefined })
+        persist()
       }
       repeatedRounds = onlyRepeats ? repeatedRounds + 1 : 0
     }
@@ -266,5 +279,6 @@ export async function sendTurn(
     unsubscribe()
     signal.removeEventListener('abort', cancel)
     update({ running: undefined, activeTool: undefined, approval: undefined })
+    persist()
   }
 }

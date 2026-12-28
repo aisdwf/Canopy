@@ -15,6 +15,10 @@ import { resolveRuntimePath } from '../../../../../shared/file-access/cross-plat
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { toolSchemas } from '../../../../../shared/harness-tools'
 import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  HARNESS_PERMISSION_MODES,
+  type HarnessPermissionMode
+} from '../../../../../shared/harness-history'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { HarnessEdit } from './harness-rewind'
 import type {
@@ -49,12 +53,9 @@ export async function readProjectInstructions(
   return { name: entry.name, content: bounded(file.content.trim()) }
 }
 
-export const harnessPermissionModes = [
-  'ask',
-  'auto',
-  'full-access'
-] as const satisfies readonly AgentChatPermissionMode[]
-export type HarnessPermissionMode = (typeof harnessPermissionModes)[number]
+export const harnessPermissionModes =
+  HARNESS_PERMISSION_MODES satisfies readonly AgentChatPermissionMode[]
+export type { HarnessPermissionMode }
 
 export type ToolContext = {
   files: RuntimeFileOperationArgs

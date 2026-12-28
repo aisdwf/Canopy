@@ -8,7 +8,11 @@ export function registerHarness(): void {
       'harness:save',
       'harness:complete',
       'harness:shell',
-      'harness:cancel'
+      'harness:cancel',
+      'harness:listSessions',
+      'harness:loadSession',
+      'harness:saveSession',
+      'harness:deleteSession'
     ],
     async (ipc) => {
       const { registerHarnessHandlers } = await import('../harness/ipc')

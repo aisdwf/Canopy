@@ -1,11 +1,18 @@
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { HarnessApi, HarnessInput, HarnessRequest } from '../../shared/harness'
+import type { HarnessSessionSaveInput } from '../../shared/harness-history'
 import { isFullTrustWindowSender } from '../window/app-window-registry'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { readConfig, saveConfig, summary } from './config'
 import { listModels } from './model-catalog'
 import { complete } from './completion'
+import {
+  deleteHarnessSession,
+  listHarnessSessions,
+  loadHarnessSession,
+  saveHarnessSession
+} from './history'
 
 const requests = new Map<string, AbortController>()
 
@@ -83,4 +90,12 @@ export function registerHarnessHandlers(ipc: IpcHandleRegistrar): void {
   handle('harness:complete', run)
   handle('harness:shell', run)
   handle('harness:cancel', (event, id: string) => requests.get(`${event.sender.id}:${id}`)?.abort())
+  handle('harness:listSessions', (_event, scopePaths?: readonly string[]) =>
+    listHarnessSessions(scopePaths)
+  )
+  handle('harness:loadSession', (_event, sessionId: string) => loadHarnessSession(sessionId))
+  handle('harness:saveSession', (_event, input: HarnessSessionSaveInput) =>
+    saveHarnessSession(input)
+  )
+  handle('harness:deleteSession', (_event, sessionId: string) => deleteHarnessSession(sessionId))
 }

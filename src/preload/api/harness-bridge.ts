@@ -9,5 +9,9 @@ export const harnessApi: HarnessApi = {
   complete: (request) => ipcRenderer.invoke('harness:complete', request),
   shell: (request) => ipcRenderer.invoke('harness:shell', request),
   cancel: (id) => ipcRenderer.invoke('harness:cancel', id),
-  onText: (listener) => subscribeToIpc('harness:text', (_, id, text) => listener(id, text))
+  onText: (listener) => subscribeToIpc('harness:text', (_, id, text) => listener(id, text)),
+  listSessions: (scopePaths) => ipcRenderer.invoke('harness:listSessions', scopePaths),
+  loadSession: (sessionId) => ipcRenderer.invoke('harness:loadSession', sessionId),
+  saveSession: (input) => ipcRenderer.invoke('harness:saveSession', input),
+  deleteSession: (sessionId) => ipcRenderer.invoke('harness:deleteSession', sessionId)
 }

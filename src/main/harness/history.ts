@@ -1,0 +1,230 @@
+import { readdir, readFile, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { thinkingModes } from '../../shared/harness'
+import {
+  deriveHarnessPreviewMessages,
+  deriveHarnessSessionTitle,
+  HARNESS_PERMISSION_MODES,
+  isValidHarnessSessionId,
+  type HarnessSessionSaveInput,
+  type HarnessSessionSummary,
+  type HarnessStoredSession
+} from '../../shared/harness-history'
+import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
+
+const harnessCallSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    type: z.literal('function'),
+    function: z.object({
+      name: z.string(),
+      arguments: z.string()
+    })
+  })
+)
+
+const harnessMessageSchema = lazyZodSchema(() =>
+  z.union([
+    z.object({
+      role: z.literal('user'),
+      content: z.string()
+    }),
+    z.object({
+      role: z.literal('assistant'),
+      content: z.string().nullable(),
+      tool_calls: z.array(harnessCallSchema).optional()
+    }),
+    z.object({
+      role: z.literal('tool'),
+      tool_call_id: z.string(),
+      content: z.string()
+    })
+  ])
+)
+
+// Explicit fields prevent API keys, base URLs, headers or config revisions from entering history.
+const saveInputSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().refine(isValidHarnessSessionId, 'Invalid session ID'),
+    workspace: z.string().min(1),
+    worktreeId: z.string().min(1),
+    executionHostId: z.string().min(1),
+    branch: z.string().optional(),
+    modelId: z.string().optional(),
+    modelName: z.string().optional(),
+    thinking: z.enum(thinkingModes).optional(),
+    permissionMode: z.enum(HARNESS_PERMISSION_MODES),
+    messages: z.array(harnessMessageSchema)
+  })
+)
+
+const storedSessionSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    sessionId: z.string().refine(isValidHarnessSessionId, 'Invalid session ID'),
+    title: z.string(),
+    workspace: z.string().min(1),
+    worktreeId: z.string().min(1),
+    executionHostId: z.string().min(1),
+    branch: z.string().optional(),
+    modelId: z.string().optional(),
+    modelName: z.string().optional(),
+    thinking: z.enum(thinkingModes).optional(),
+    permissionMode: z.enum(HARNESS_PERMISSION_MODES),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    messageCount: z.number().int().nonnegative(),
+    previewMessages: z.array(
+      z.object({
+        role: z.enum(['user', 'assistant', 'tool']),
+        text: z.string()
+      })
+    ),
+    messages: z.array(harnessMessageSchema)
+  })
+)
+
+export function defaultHarnessSessionsDir(): string {
+  return join(homedir(), '.canopy', 'harness-sessions')
+}
+
+function sessionFilePath(sessionId: string, rootDir = defaultHarnessSessionsDir()): string {
+  if (!isValidHarnessSessionId(sessionId)) {
+    throw new Error('Invalid Finch session ID')
+  }
+  return join(rootDir, `${sessionId.toLowerCase()}.json`)
+}
+
+function toSummary(session: HarnessStoredSession): HarnessSessionSummary {
+  const {
+    version: _v,
+    modelId: _m,
+    thinking: _t,
+    permissionMode: _p,
+    messages: _msg,
+    ...rest
+  } = session
+  return rest
+}
+
+async function readStoredSessionFile(filePath: string): Promise<HarnessStoredSession | null> {
+  try {
+    const raw = await readFile(filePath, 'utf8')
+    return storedSessionSchema.parse(JSON.parse(raw))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null
+    }
+    return null
+  }
+}
+
+export async function saveHarnessSession(
+  input: HarnessSessionSaveInput,
+  rootDir = defaultHarnessSessionsDir()
+): Promise<HarnessSessionSummary | null> {
+  const parsed = saveInputSchema.parse(input)
+  const filePath = sessionFilePath(parsed.sessionId, rootDir)
+  return inCredentialFileOrder(filePath, async () => {
+    if (parsed.messages.length === 0) {
+      await rm(filePath, { force: true })
+      return null
+    }
+    const existing = await readStoredSessionFile(filePath)
+    const now = new Date().toISOString()
+    const record: HarnessStoredSession = {
+      version: 1,
+      sessionId: parsed.sessionId,
+      title: deriveHarnessSessionTitle(parsed.messages),
+      workspace: parsed.workspace,
+      worktreeId: parsed.worktreeId,
+      executionHostId: parsed.executionHostId,
+      ...(parsed.branch ? { branch: parsed.branch } : {}),
+      ...(parsed.modelId ? { modelId: parsed.modelId } : {}),
+      ...(parsed.modelName ? { modelName: parsed.modelName } : {}),
+      ...(parsed.thinking ? { thinking: parsed.thinking } : {}),
+      permissionMode: parsed.permissionMode,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      messageCount: parsed.messages.length,
+      previewMessages: deriveHarnessPreviewMessages(parsed.messages),
+      messages: parsed.messages
+    }
+    await stageCredentialFile(filePath, JSON.stringify(record), {
+      createDirectory: true,
+      durable: true
+    })
+    return toSummary(record)
+  })
+}
+
+export async function loadHarnessSession(
+  sessionId: string,
+  rootDir = defaultHarnessSessionsDir()
+): Promise<HarnessStoredSession | null> {
+  const filePath = sessionFilePath(sessionId, rootDir)
+  return inCredentialFileOrder(filePath, () => readStoredSessionFile(filePath))
+}
+
+export async function listHarnessSessions(
+  scopePaths?: readonly string[],
+  rootDir = defaultHarnessSessionsDir()
+): Promise<HarnessSessionSummary[]> {
+  let entries: string[]
+  try {
+    entries = await readdir(rootDir)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return []
+    }
+    throw error
+  }
+  const normalizedScope =
+    scopePaths && scopePaths.length > 0
+      ? new Set(scopePaths.map((value) => normalizeRuntimePathForComparison(value)))
+      : null
+  const summaries: HarnessSessionSummary[] = []
+  for (const name of entries) {
+    if (!name.endsWith('.json')) {
+      continue
+    }
+    const id = name.slice(0, -'.json'.length)
+    if (!isValidHarnessSessionId(id)) {
+      continue
+    }
+    const session = await readStoredSessionFile(join(rootDir, name))
+    if (!session || session.messageCount === 0) {
+      continue
+    }
+    if (
+      normalizedScope &&
+      !normalizedScope.has(normalizeRuntimePathForComparison(session.workspace))
+    ) {
+      continue
+    }
+    summaries.push(toSummary(session))
+  }
+  return summaries.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+}
+
+export async function deleteHarnessSession(
+  sessionId: string,
+  rootDir = defaultHarnessSessionsDir()
+): Promise<boolean> {
+  const filePath = sessionFilePath(sessionId, rootDir)
+  return inCredentialFileOrder(filePath, async () => {
+    try {
+      await rm(filePath)
+      return true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return false
+      }
+      throw error
+    }
+  })
+}

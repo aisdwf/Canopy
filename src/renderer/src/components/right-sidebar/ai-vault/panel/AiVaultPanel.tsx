@@ -1,6 +1,4 @@
 import { useMemo, useRef } from 'react'
-import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useRepos } from '@/store/repos/use-repository-catalog'
@@ -52,10 +50,9 @@ import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
 import type { AiVaultSessionListKeyboard } from '../session-list/use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from '../scope/ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from '../search/ai-vault-search-hit-hosts'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { FinchSessionHistorySection } from '../harness/FinchSessionHistorySection'
+import { HARNESS_SESSIONS_CHANGED_EVENT } from '../../../../../../shared/harness-history'
+import { useAiVaultResumeTargetState } from './use-ai-vault-resume-target-state'
 
 export default function AiVaultPanel({
   ref,
@@ -76,16 +73,7 @@ export default function AiVaultPanel({
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const resumeTargetState = useAppStore(
-    useShallow((state) => ({
-      projects: state.projects,
-      settings: state.settings,
-      folderWorkspaces: selectFolderWorkspaces(state),
-      projectGroups: state.projectGroups,
-      repos: state.repos,
-      worktreesByRepo: selectWorktreesByRepo(state)
-    }))
-  )
+  const resumeTargetState = useAiVaultResumeTargetState()
   const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -315,7 +303,10 @@ export default function AiVaultPanel({
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
-        onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
+        onRefresh={() => {
+          window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
+          return searching ? search.retry() : void refresh({ force: true })
+        }}
       />
 
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
@@ -327,6 +318,15 @@ export default function AiVaultPanel({
       ) : null}
 
       {!searching && <AiVaultScanIssueBanners scanResult={scanResult} />}
+      {!resumeHere && (
+        <FinchSessionHistorySection
+          scope={scope}
+          executionHostScope={executionHostScope}
+          query={query}
+          activeWorktreeId={effectiveActiveWorktreeId}
+          scopePaths={scopePaths}
+        />
+      )}
       <AiVaultPanelSearch
         search={search}
         noAgents={agents.length === 0}

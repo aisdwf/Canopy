@@ -152,7 +152,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     group: 'app',
     titleKey: 'settings.pages.privacySecurity',
     titleDefault: 'Privacy & security',
-    members: ['developer-permissions']
+    members: ['developer-permissions', 'session-history']
   }
 ]
 

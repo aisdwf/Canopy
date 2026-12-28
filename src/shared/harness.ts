@@ -1,4 +1,9 @@
 import type { AgentSessionRequestSnapshot } from './agent-session/conversation-context/agent-session-context-usage'
+import type {
+  HarnessSessionSaveInput,
+  HarnessSessionSummary,
+  HarnessStoredSession
+} from './harness-history'
 
 export const harnessTools = ['ls', 'find', 'grep', 'read', 'write', 'edit', 'shell'] as const
 export type HarnessTool = (typeof harnessTools)[number]
@@ -127,4 +132,8 @@ export type HarnessApi = {
   ) => Promise<string>
   cancel: (requestId: string) => Promise<void>
   onText: (listener: (requestId: string, text: string) => void) => () => void
+  listSessions: (scopePaths?: readonly string[]) => Promise<HarnessSessionSummary[]>
+  loadSession: (sessionId: string) => Promise<HarnessStoredSession | null>
+  saveSession: (input: HarnessSessionSaveInput) => Promise<HarnessSessionSummary | null>
+  deleteSession: (sessionId: string) => Promise<boolean>
 }

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { SessionHistorySettingsPane } from '../session-history/SessionHistorySettingsPane'
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
@@ -99,6 +100,31 @@ export function renderAutomationsSettingsSection(
     >
       {view.isSectionMounted('automations') ? (
         <AutomationsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+      ) : null}
+    </SettingsSection>
+  )
+}
+
+export function renderSessionHistorySettingsSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element {
+  const { model, navigation, view } = context
+  return (
+    <SettingsSection
+      id="session-history"
+      title={t('sessionHistory.settings.title', 'Agent Session Search')}
+      description={t(
+        'sessionHistory.settings.description',
+        'Search agent conversations and actions here and on paired servers.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('session-history')}
+    >
+      {view.isSectionMounted('session-history') ? (
+        <SessionHistorySettingsPane
+          settings={model.settings}
+          updateSettings={model.updateSettingsOrThrow}
+        />
       ) : null}
     </SettingsSection>
   )

@@ -8,7 +8,7 @@ import { getQuickCommandsPaneSearchEntries } from '@/components/settings/quick-c
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { CalendarClock, GitBranch, Globe, Play, SquareTerminal } from 'lucide-react'
+import { CalendarClock, GitBranch, Globe, History, Play, SquareTerminal } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildWorkflowSettingsSections(
@@ -27,6 +27,25 @@ export function buildWorkflowSettingsSections(
       ),
       icon: CalendarClock,
       searchEntries: getAutomationsSettingsSearchEntries(),
+      group: 'workflows'
+    },
+    {
+      id: 'session-history',
+      title: t('sessionHistory.settings.title', 'Agent Session Search'),
+      description: t(
+        'sessionHistory.settings.description',
+        'Search agent conversations and actions here and on paired servers.'
+      ),
+      icon: History,
+      searchEntries: [
+        {
+          title: t('sessionHistory.settings.indexComputers', 'Search inside sessions'),
+          description: t(
+            'sessionHistory.settings.searchDescription',
+            'Turn on session search for this computer and paired servers, or clear search data.'
+          )
+        }
+      ],
       group: 'workflows'
     },
     {
