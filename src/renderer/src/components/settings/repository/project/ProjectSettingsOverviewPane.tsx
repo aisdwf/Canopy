@@ -209,7 +209,7 @@ function ProjectOverviewGroupCard({
         <SettingsNavigationRow
           key={entry.sectionId}
           icon={<SlidersHorizontal className="size-4" />}
-          title={t('settings.projects.scripts', 'Scripts')}
+          title={t('myHarness.groupSettings', 'Group settings')}
           path={entry.group.parentPath ?? undefined}
           onClick={() => onSelectSection(entry.sectionId)}
         />

@@ -5,9 +5,11 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { createNativeChatRewindDialogController } from '../messages/actions/NativeChatRewindDialog'
 import type { NativeChatRewindSurface } from '../messages/actions/use-native-chat-rewind-host'
-import { harnessFiles, type SessionStore } from './harness-session'
+import { harnessFiles } from './harness-workspace'
+import type { SessionStore } from './harness-store'
 import { persistHarnessSession } from './harness-session-persistence'
 import { requestSnapshot } from './harness-observation'
+import { requireProjectTarget } from './project-scope'
 import { restoreHarnessChanges } from './harness-rewind'
 
 async function runRewind(store: SessionStore, rewind: () => Promise<void>): Promise<void> {
@@ -104,7 +106,14 @@ export function useHarnessRewind(args: {
           }
           let warning = ''
           if (answer.restoreFiles && workspace && root) {
-            warning = await restoreHarnessChanges(changes, harnessFiles(workspace, root))
+            warning = await restoreHarnessChanges(
+              changes,
+              harnessFiles(workspace, root),
+              (target) => {
+                const row = requireProjectTarget(workspace, target, true)
+                return harnessFiles(row, row.path)
+              }
+            )
           }
           const steps = state.steps.filter((step) => step.turn < index)
           const last = steps.findLastIndex((step) => step.status === 'ok')

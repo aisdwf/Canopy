@@ -179,6 +179,12 @@ export class ProjectGroupPersistenceOperations {
     if (updates.color !== undefined) {
       group.color = typeof updates.color === 'string' ? updates.color : null
     }
+    if (updates.description !== undefined) {
+      group.description = updates.description.trim() || undefined
+    }
+    if (updates.instructions !== undefined) {
+      group.instructions = updates.instructions.trim() || undefined
+    }
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
     }

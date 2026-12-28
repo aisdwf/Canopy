@@ -140,6 +140,8 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
   z.object({
     groupId: requiredString('Missing group id'),
     updates: z.object({
+      description: z.string().max(1000).optional(),
+      instructions: z.string().max(4000).optional(),
       hookSettings: WorkspaceHookSettingsSchema.optional(),
       name: OptionalString,
       isCollapsed: z.boolean().optional(),

@@ -144,16 +144,17 @@ export function useSupportedGroupHookSettings(): readonly ProjectGroupSettingsEn
           parseExecutionHostId(host)?.kind === 'local'
             ? { setup: true, archive: true, pending: false }
             : supportedHosts.get(host)
-        return Boolean(group.parentPath) && support?.setup
-          ? [
+        return group.createdFrom === 'thread-home'
+          ? []
+          : [
               {
                 ...group,
                 settingsLabel: labels[index],
-                supportsArchiveHooks: support.archive,
-                hookSupport: support
+                ...(group.parentPath && support?.setup
+                  ? { supportsArchiveHooks: support.archive, hookSupport: support }
+                  : {})
               }
             ]
-          : []
       }),
     [groups, supportedHosts, labels]
   )

@@ -60,6 +60,12 @@ export function normalizeProjectGroups(value: unknown): ProjectGroup[] {
     groups.push({
       id: raw.id,
       name: normalizeProjectGroupName(typeof raw.name === 'string' ? raw.name : ''),
+      ...(typeof raw.description === 'string' && raw.description
+        ? { description: raw.description }
+        : {}),
+      ...(typeof raw.instructions === 'string' && raw.instructions
+        ? { instructions: raw.instructions }
+        : {}),
       ...(raw.hookSettings
         ? {
             hookSettings: {

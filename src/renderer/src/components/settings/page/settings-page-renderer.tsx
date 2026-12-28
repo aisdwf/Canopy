@@ -13,7 +13,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import {
@@ -110,8 +110,7 @@ function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.R
 
   if (model.activeSectionId.startsWith('group-')) {
     const activeGroup = model.hookSettingsGroups.find((group) => {
-      const owner = projectGroupHookOwner(group)
-      return owner !== null && getSettingsGroupSectionId(owner.id) === model.activeSectionId
+      return getSettingsGroupSectionId(projectGroupHookTrustKey(group)) === model.activeSectionId
     })
     if (!activeGroup) {
       return null

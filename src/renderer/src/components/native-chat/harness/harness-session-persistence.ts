@@ -1,3 +1,5 @@
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { HarnessModel } from '../../../../../shared/harness'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useAppStore } from '@/store/index'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -27,10 +29,12 @@ export function syncOpenHarnessTabTitles(sessionId: string, title: string): void
   const state = useAppStore.getState()
   for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
     for (const tab of tabs) {
-      if (tab.agentSessionAgent === 'harness' && tab.entityId === sessionId) {
-        if (tab.label !== normalized) {
-          state.setTabLabel(tab.id, normalized)
-        }
+      if (
+        tab.agentSessionAgent === 'harness' &&
+        tab.entityId === sessionId &&
+        tab.label !== normalized
+      ) {
+        state.setTabLabel(tab.id, normalized)
       }
     }
   }
@@ -159,8 +163,58 @@ export async function hydrateHarnessSession(sessionId: string, store: SessionSto
       syncOpenHarnessTabTitles(sessionId, saved.title)
     }
   } catch (error) {
+    store.setState({ hydrationFailed: true })
     console.warn('[harness] failed to load session', error)
   } finally {
     store.setState({ hydrated: true, hydrating: false })
   }
+}
+
+export function summarizeFirstMessageTitle(args: {
+  sessionId: string
+  store: SessionStore
+  model: HarnessModel
+  revision: string
+  workspace: string
+  firstUserMessage: string
+  localWorkspace: boolean
+}): void {
+  const api = window.api.harness
+  if (!api?.complete) {
+    return
+  }
+  const prompt = [
+    '请把下面用户的第一条消息总结为一个简短的会话标题。',
+    '要求：只输出标题本身，不要引号、句号或解释；中文不超过 18 字，英文不超过 8 个单词。',
+    '',
+    args.firstUserMessage.slice(0, 1000)
+  ].join('\n')
+  void api
+    .complete({
+      requestId: createNonSecureContextUuid(),
+      workspace: args.workspace,
+      modelId: args.model.id,
+      revision: args.revision,
+      localWorkspace: args.localWorkspace,
+      finishWithResults: true,
+      thinking: 'nothink',
+      messages: [{ role: 'user', content: prompt }]
+    })
+    .then(async (reply) => {
+      const current = args.store.getState()
+      if (current.titleSource && current.titleSource !== 'auto') {
+        return
+      }
+      const candidate = normalizeHarnessSessionTitle(reply.content?.split('\n')[0] ?? '')
+      if (!candidate || candidate.length > 60) {
+        return
+      }
+      await renameHarnessSessionTitle({
+        sessionId: args.sessionId,
+        title: candidate,
+        source: 'model',
+        store: args.store
+      })
+    })
+    .catch(() => {})
 }

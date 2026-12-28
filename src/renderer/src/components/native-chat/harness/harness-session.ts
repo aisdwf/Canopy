@@ -1,108 +1,31 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
-import { workflowContext } from './workflow-repositories'
+import { executeProjectTool } from './project-tools'
 import { executeWorkflowTool } from './workflow-tools'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { buildWorkspaceFileContext } from '@/runtime/files/workspace-file-host-routing'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { inferenceMetrics } from '../../../../../shared/native-chat/context-inspection'
 import {
-  availableHarnessTools,
   usesQwen38,
-  type HarnessCall,
   type HarnessConfig,
   type HarnessMessage,
   type HarnessModel
 } from '../../../../../shared/harness'
-import { normalizeHarnessSessionTitle } from '../../../../../shared/harness-history'
 import {
   persistHarnessSession,
-  renameHarnessSessionTitle
+  renameHarnessSessionTitle,
+  summarizeFirstMessageTitle
 } from './harness-session-persistence'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { bounded, executeTool, readProjectInstructions } from './harness-tools'
+import { bounded, prepareHarnessWorkspace, projectFiles } from './harness-workspace'
+import { checkProjectWrite, protectedProjectPaths } from './project-scope'
+import { executeTool, lookupKey } from './harness-tools'
 import type { HarnessStep, HarnessToolRun } from '../../../../../shared/harness-history'
 import { observedRequest } from './harness-observation'
 import { requestApproval, type SessionStore } from './harness-store'
 
 export { createHarnessSession, type SessionStore } from './harness-store'
 
-export function harnessFiles(worktree: Worktree, root: string) {
-  const files = buildWorkspaceFileContext(worktree.id, root, worktree.runtimeOwnerEnvironmentId)
-  if (
-    files.target.kind === 'local' &&
-    (getConnectionId(worktree.id) === undefined ||
-      (worktree.hostId && worktree.hostId !== 'local' && !files.connectionId))
-  ) {
-    throw new Error('Workspace host unavailable')
-  }
-  return files
-}
-
-function lookupKey(call: HarnessCall): string | undefined {
-  const { name, arguments: raw } = call.function
-  if (!['ls', 'find', 'grep', 'read'].includes(name)) {
-    return undefined
-  }
-  try {
-    const args = JSON.parse(raw || '{}')
-    return name + JSON.stringify(args, Object.keys(args).sort())
-  } catch {
-    return undefined
-  }
-}
-
-function summarizeFirstMessageTitle(args: {
-  sessionId: string
-  store: SessionStore
-  model: HarnessModel
-  revision: string
-  workspace: string
-  firstUserMessage: string
-  localWorkspace: boolean
-}): void {
-  const api = window.api.harness
-  if (!api?.complete) {
-    return
-  }
-  const prompt = [
-    '请把下面用户的第一条消息总结为一个简短的会话标题。',
-    '要求：只输出标题本身，不要引号、句号或解释；中文不超过 18 字，英文不超过 8 个单词。',
-    '',
-    args.firstUserMessage.slice(0, 1000)
-  ].join('\n')
-  void api
-    .complete({
-      requestId: createNonSecureContextUuid(),
-      workspace: args.workspace,
-      modelId: args.model.id,
-      revision: args.revision,
-      localWorkspace: args.localWorkspace,
-      finishWithResults: true,
-      thinking: 'nothink',
-      messages: [{ role: 'user', content: prompt }]
-    })
-    .then(async (reply) => {
-      const current = args.store.getState()
-      if (current.titleSource && current.titleSource !== 'auto') {
-        return
-      }
-      const candidate = normalizeHarnessSessionTitle(reply.content?.split('\n')[0] ?? '')
-      if (!candidate || candidate.length > 60) {
-        return
-      }
-      await renameHarnessSessionTitle({
-        sessionId: args.sessionId,
-        title: candidate,
-        source: 'model',
-        store: args.store
-      })
-    })
-    .catch(() => {})
-}
 export async function sendTurn(
   sessionId: string,
   store: SessionStore,
@@ -190,31 +113,15 @@ export async function sendTurn(
     }
   })
   try {
-    const files = harnessFiles(worktree, root)
-    const localWorkspace =
-      files.target.kind === 'local' && !files.connectionId && !isWslUncPath(root)
-    const workflow = workflowContext(worktree, repos)
-    const read = availableHarnessTools(model, config.tools, { localWorkspace }).includes('read')
-    const entries = read ? await readRuntimeDirectory(files, root, { followSymlinks: false }) : []
-    const svnWorkingCopy =
-      !files.connectionId &&
-      !isWslUncPath(root) &&
-      entries.some((entry) => entry.name === '.svn' && entry.isDirectory && !entry.isSymlink)
-    const enabled = availableHarnessTools(model, config.tools, {
-      localWorkspace,
-      workflow,
-      svnWorkingCopy
-    })
-    const context = {
-      workflow,
-      svnWorkingCopy,
-      thinking: override,
-      localWorkspace,
-      branch: !worktree.unverified && root === worktree.path ? worktree.branch : undefined,
-      instructions: enabled.includes('read')
-        ? await readProjectInstructions(files, root, entries)
-        : undefined
-    }
+    const { files, enabled, context } = await prepareHarnessWorkspace(
+      worktree,
+      root,
+      repos,
+      model,
+      config,
+      sessionId
+    )
+    const { workflow, localWorkspace } = context
     const lookups = usesQwen38(model) ? new Set<string>() : undefined
     let repeatedRounds = 0
     while (true) {
@@ -235,6 +142,7 @@ export async function sendTurn(
       const { snapshot, ...reply } = await api.complete({
         ...request,
         ...context,
+        thinking: override,
         messages,
         finishWithResults
       })
@@ -316,9 +224,13 @@ export async function sendTurn(
               })
               return next ? `标题已更新为：${next}` : '标题不能为空'
             },
-            onChange: (change) =>
+            project: (args, approve) =>
+              executeProjectTool({ args, worktree, sessionId, enabled, approve, signal, sendTurn }),
+            checkWrite: (path) => checkProjectWrite(worktree, path),
+            selectTarget: (target, write) => projectFiles(worktree, target, write),
+            onChange: (change, owner, target) =>
               update((state) => ({
-                changes: [...state.changes, { ...change, turn: prior.length, files }]
+                changes: [...state.changes, { ...change, turn: prior.length, files: owner, target }]
               })),
             workflow: (name, args, approve) =>
               executeWorkflowTool({
@@ -332,7 +244,10 @@ export async function sendTurn(
                 approve
               }),
             signal,
-            shell: (command) => api.shell({ ...request, command }),
+            shell: (command) => {
+              const protectedPaths = protectedProjectPaths(worktree)
+              return api.shell({ ...request, command, protectedPaths })
+            },
             approve: async (description) => {
               const wait = performance.now()
               update({ live: { phase: 'approval', tool, startedAt: wait } })

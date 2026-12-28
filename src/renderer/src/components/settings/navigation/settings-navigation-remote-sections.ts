@@ -1,4 +1,7 @@
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import {
+  projectGroupHookOwner,
+  projectGroupHookTrustKey
+} from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepositoryGitHooksSearchEntries } from '@/components/settings/repository/hooks/repository-git-hooks-search-entries'
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
@@ -163,22 +166,28 @@ export function buildProjectSettingsSections(
       ],
       group: 'repositories'
     },
-    ...projectGroups.flatMap((group) => {
+    ...projectGroups.map((group) => {
       const owner = projectGroupHookOwner(group)
-      return owner
-        ? [
-            {
-              id: getSettingsGroupSectionId(owner.id),
-              title: group.settingsLabel ?? group.name,
-              description: owner.path,
-              icon: SlidersHorizontal,
-              searchEntries: getRepositoryGitHooksSearchEntries(owner, t, {
+      const title = t('myHarness.groupSettings', 'Group settings')
+      const description = t(
+        'myHarness.groupContext',
+        'Project overview and Finch collaboration instructions'
+      )
+      return {
+        id: getSettingsGroupSectionId(projectGroupHookTrustKey(group)),
+        title: group.settingsLabel ?? group.name,
+        description: group.parentPath ?? description,
+        icon: SlidersHorizontal,
+        searchEntries: [
+          { title, description },
+          ...(owner && group.hookSupport?.setup
+            ? getRepositoryGitHooksSearchEntries(owner, t, {
                 showArchive: group.supportsArchiveHooks === true
-              }),
-              group: 'repositories'
-            }
-          ]
-        : []
+              })
+            : [])
+        ],
+        group: 'repositories' as const
+      }
     }),
     ...buildSettingsProjectList(repos, projectGrouping).map((settingsProject) => {
       const { project, representativeRepoId, setups } = settingsProject

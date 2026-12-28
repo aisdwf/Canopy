@@ -17,6 +17,8 @@ export const ProjectGroupUpdateArgs = lazyZodSchema(() =>
   z.object({
     groupId: z.string().min(1),
     updates: z.object({
+      description: z.string().max(1000).optional(),
+      instructions: z.string().max(4000).optional(),
       hookSettings: WorkspaceHookSettingsSchema.optional(),
       name: z.string().optional(),
       isCollapsed: z.boolean().optional(),

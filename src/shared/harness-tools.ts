@@ -13,6 +13,21 @@ const directory = () =>
     )
 const query = () => z.string().min(1).max(2048)
 export const toolSchemas = {
+  project: lazyZodSchema(() =>
+    z
+      .strictObject({
+        action: z.enum(['list', 'create', 'attach', 'dispatch', 'send', 'result']),
+        repoId: z.string().min(1).optional(),
+        target: z.string().min(1).optional(),
+        name: z.string().trim().min(1).max(120).optional(),
+        sessionId: z.string().min(1).optional(),
+        message: z.string().trim().min(1).max(12000).optional()
+      })
+      .describe(
+        'list(repoId) refreshes worktrees and child Finch sessions. create(repoId,name) reuses or creates an attached child. attach(target) links a free worktree. dispatch(target,message) starts a child Finch. send(target,sessionId,message) follows up. result(target,sessionId) waits for a reply or approval. Use exact IDs.'
+      )
+  ),
+
   svn: lazyZodSchema(() =>
     z
       .strictObject({

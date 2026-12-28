@@ -25,7 +25,7 @@ export function isWorktreeDirectory(key: string): boolean {
 function parentDirectory(rawPath: string): string | undefined {
   const normalized = trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(rawPath))
   const slash = normalized.lastIndexOf('/')
-  if (slash < 0) {
+  if (slash === -1) {
     return undefined
   }
   if (slash === 0) {
@@ -97,8 +97,10 @@ export function groupNestedProjectRepos(
   collapsed: ReadonlySet<string>
 ): HostSectionRow[] {
   const result: HostSectionRow[] = []
-  let segment: ({ kind: 'raw'; rows: HostSectionRow[] } | { kind: 'repo'; block: RepoSectionBlock })[] =
-    []
+  let segment: (
+    | { kind: 'raw'; rows: HostSectionRow[] }
+    | { kind: 'repo'; block: RepoSectionBlock }
+  )[] = []
 
   const flush = (): void => {
     const repoBlocks = segment
@@ -112,7 +114,10 @@ export function groupNestedProjectRepos(
         if (candidate === child || candidate.hostId !== child.hostId) {
           continue
         }
-        const relative = relativePathInsideRoot(candidate.header.repo!.path, child.header.repo!.path)
+        const relative = relativePathInsideRoot(
+          candidate.header.repo!.path,
+          child.header.repo!.path
+        )
         if (!relative) {
           continue
         }
@@ -178,7 +183,7 @@ export function groupNestedProjectRepos(
         activeRepo = {
           header: row,
           members: [],
-          hostId: row.hostId ?? row.repo.executionHostId,
+          hostId: row.hostId ?? row.repo.executionHostId ?? undefined,
           path: normalizeRuntimePathForComparison(row.repo.path),
           children: []
         }

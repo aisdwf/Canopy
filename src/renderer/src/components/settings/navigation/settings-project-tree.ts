@@ -15,7 +15,7 @@ import {
   type ActivityItem
 } from '../../../../../shared/sidebar-list/sections/project-section-order'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   selectWorkspaceLastActivityAt,
   type ActivityStamps
@@ -39,7 +39,7 @@ export type SettingsProjectGroupTreeNode = {
   kind: 'group'
   group: ProjectGroup
   depth: number
-  /** Folder-backed hook pages belonging to this group ID (more than one when hosts share a group ID). */
+  /** Project group settings pages belonging to this group ID (more than one when hosts share a group ID). */
   scriptsEntries: readonly SettingsProjectGroupScriptsEntry[]
   children: SettingsProjectTreeNode[]
 }
@@ -153,12 +153,12 @@ export function buildSettingsProjectTree(args: {
   const scriptsEntriesByGroupId = new Map<string, SettingsProjectGroupScriptsEntry[]>()
   const seenOwnerIds = new Set<string>()
   for (const group of args.hookSettingsGroups) {
-    const owner = projectGroupHookOwner(group)
-    if (!owner || seenOwnerIds.has(owner.id)) {
+    const ownerId = projectGroupHookTrustKey(group)
+    if (seenOwnerIds.has(ownerId)) {
       continue
     }
-    seenOwnerIds.add(owner.id)
-    const entry = { sectionId: getSettingsGroupSectionId(owner.id), group }
+    seenOwnerIds.add(ownerId)
+    const entry = { sectionId: getSettingsGroupSectionId(ownerId), group }
     const existing = scriptsEntriesByGroupId.get(group.id)
     if (existing) {
       existing.push(entry)

@@ -1,4 +1,4 @@
-import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import { checkedPath, bounded, pageLength } from './harness-workspace'
 import { SvnOperation } from '../../../../../shared/rpc-contract/source-control/svn-params'
 import { callSvn } from '@/runtime/source-control/runtime-svn'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
@@ -11,7 +11,6 @@ import {
   searchRuntimeFilePaths
 } from '@/runtime/files/search/runtime-file-search-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { resolveRuntimePath } from '../../../../../shared/file-access/cross-platform-path'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { toolSchemas } from '../../../../../shared/harness-tools'
 import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
@@ -21,37 +20,7 @@ import {
 } from '../../../../../shared/harness-history'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { HarnessEdit } from './harness-rewind'
-import type {
-  HarnessCall,
-  HarnessRequest,
-  SessionTool,
-  WorkflowTool
-} from '../../../../../shared/harness'
-
-const limit = 12000
-const pageLength = limit - 64
-export function bounded(text: string): string {
-  return text.length > limit ? `${text.slice(0, limit)}\n[truncated]` : text
-}
-
-export async function readProjectInstructions(
-  files: RuntimeFileOperationArgs,
-  root: string,
-  entries: DirEntry[]
-): Promise<HarnessRequest['instructions']> {
-  const entry =
-    entries.find((item) => item.name === 'AGENTS.md') ??
-    entries.find((item) => item.name.toLowerCase() === 'agents.md') ??
-    entries.find((item) => item.name.toLowerCase() === 'agent.md')
-  if (!entry || entry.isDirectory || entry.isSymlink) {
-    return undefined
-  }
-  const file = await readWorktreeFileContent(files, resolveRuntimePath(root, entry.name))
-  if (file.isBinary || !file.content.trim()) {
-    return undefined
-  }
-  return { name: entry.name, content: bounded(file.content.trim()) }
-}
+import type { HarnessCall, SessionTool, WorkflowTool } from '../../../../../shared/harness'
 
 export const harnessPermissionModes =
   HARNESS_PERMISSION_MODES satisfies readonly AgentChatPermissionMode[]
@@ -62,63 +31,61 @@ export type ToolContext = {
   root: string
   enabled: SessionTool[]
   permissionMode: HarnessPermissionMode
+  project?: (args: unknown, approve: ToolContext['approve']) => Promise<string>
+  selectTarget?: (
+    target: string,
+    write: boolean
+  ) => Pick<ToolContext, 'root' | 'files' | 'checkWrite'>
+  checkWrite?: (path: string) => void
   workflow: (name: WorkflowTool, args: unknown, approve: ToolContext['approve']) => Promise<string>
   onSetTitle?: (title: string) => Promise<string>
   signal: AbortSignal
   approve: (description: string) => Promise<boolean>
   shell: (command: string) => Promise<string>
-  onChange: (change: HarnessEdit) => void
+  onChange: (change: HarnessEdit, files: RuntimeFileOperationArgs, target?: string) => void
 }
 
-export async function checkedPath(
-  { files, root, signal }: Pick<ToolContext, 'files' | 'root' | 'signal'>,
-  raw: string,
-  create = false
-): Promise<string> {
-  const path = raw.replaceAll('\\', '/')
-  const parts = path.split('/').filter((part) => part && part !== '.')
-  if (
-    path.startsWith('/') ||
-    path.includes(':') ||
-    parts.some(
-      (part) =>
-        part === '..' ||
-        part.includes('\0') ||
-        /[. ]$/.test(part) ||
-        /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)
-    )
-  ) {
-    throw new Error('Expected a workspace-relative path')
+export function lookupKey(call: HarnessCall): string | undefined {
+  const { name, arguments: raw } = call.function
+  if (!['ls', 'find', 'grep', 'read'].includes(name)) {
+    return undefined
   }
-  let current = root
-  for (const [i, part] of parts.entries()) {
-    signal.throwIfAborted()
-    const entries = await readRuntimeDirectory(files, current, { followSymlinks: false })
-    const item = entries.find((entry) => entry.name === part)
-    if (
-      create &&
-      i === parts.length - 1 &&
-      entries.some((entry) => entry.name.toLowerCase() === part.toLowerCase())
-    ) {
-      throw new Error('File already exists. Use edit.')
-    }
-    if (item?.isSymlink) {
-      throw new Error('Symlink access refused')
-    }
-    if (!item && !(create && i === parts.length - 1)) {
-      throw new Error(`Path not found: ${part}`)
-    }
-    current = resolveRuntimePath(current, part)
+  try {
+    const args = JSON.parse(raw || '{}')
+    return name + JSON.stringify(args, Object.keys(args).sort())
+  } catch {
+    return undefined
   }
-  return current
 }
 
 export async function executeTool(call: HarnessCall, context: ToolContext): Promise<string> {
-  const { files, root, signal } = context
+  const { signal } = context
   const name = context.enabled.find((tool) => tool === call.function.name)
   if (!name) {
     throw new Error('Tool disabled or unknown')
   }
+  let args: unknown = JSON.parse(call.function.arguments || '{}')
+  let target: string | undefined
+  if (
+    args &&
+    typeof args === 'object' &&
+    'target' in args &&
+    ['ls', 'find', 'grep', 'read', 'write', 'edit'].includes(name)
+  ) {
+    const { target: requested, ...rest } = args
+    if (
+      !context.enabled.includes('project') ||
+      !context.selectTarget ||
+      typeof requested !== 'string' ||
+      !requested
+    ) {
+      throw new Error('Invalid project worktree target')
+    }
+    target = requested
+    args = rest
+    context = { ...context, ...context.selectTarget(target, name === 'write' || name === 'edit') }
+  }
+  const { files, root } = context
   const approve = async (description: string): Promise<boolean> => {
     signal.throwIfAborted()
     const mode = allowedAgentPermission(context.permissionMode)
@@ -127,9 +94,13 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
     }
     return context.approve(description)
   }
-  const args: unknown = JSON.parse(call.function.arguments || '{}')
   signal.throwIfAborted()
   switch (name) {
+    case 'project':
+      if (!context.project) {
+        throw new Error('Project unavailable')
+      }
+      return context.project(args, approve)
     case 'svn': {
       if (!files.worktreeId || files.connectionId || !context.enabled.includes('read')) {
         throw new Error('SVN 工作区不可用')
@@ -242,6 +213,7 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
       const input = toolSchemas[name].parse(args)
       const create = 'content' in input
       const filePath = await checkedPath(context, input.path, create)
+      context.checkWrite?.(filePath)
       let content: string
       let undo: HarnessEdit['undo'] = null
       let expectedSignature = 'missing'
@@ -268,29 +240,37 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
         expectedSignature = getDiskBaselineSignature(file.content)
         preview = `- ${oldText.replaceAll('\n', '\n- ')}\n+ ${newText.replaceAll('\n', '\n+ ')}`
       }
-      if (!(await approve(`${input.path}\n${preview}`))) {
+      if (!(await approve(`${target ? `${root}\n` : ''}${input.path}\n${preview}`))) {
         return 'User declined the change. Do not retry.'
       }
       signal.throwIfAborted()
       await checkedPath(context, input.path, create)
+      context.checkWrite?.(filePath)
       const result = await writeRuntimeFile(
         files,
         filePath,
         content,
         undefined,
         { expectedSignature, allowMissing: create, requireLosslessUtf8: true },
-        () => signal.throwIfAborted()
+        () => {
+          signal.throwIfAborted()
+          context.checkWrite?.(filePath)
+        }
       )
       if (!result.ok) {
         throw new Error(`Write refused: ${result.diskConflict}. Read the file before editing.`)
       }
       if (!result.unchanged) {
-        context.onChange({
-          path: input.path,
-          filePath,
-          signature: getDiskBaselineSignature(content),
-          undo
-        })
+        context.onChange(
+          {
+            path: input.path,
+            filePath,
+            signature: getDiskBaselineSignature(content),
+            undo
+          },
+          files,
+          target
+        )
       }
       return (result.unchanged ? 'Unchanged: ' : 'Saved: ') + input.path
     }

@@ -28,6 +28,7 @@ type Session = {
   permissionMode: HarnessPermissionMode
   changes: HarnessChange[]
   rewinding?: boolean
+  hydrationFailed?: boolean
   hydrating?: boolean
   hydrated?: boolean
   returnedPrompt?: string

@@ -16,13 +16,23 @@ import { toolSchemas } from '../../shared/harness-tools'
 import { endpoint, type Provider } from './config'
 import { harnessSystemEntries, harnessTurnMessages, requestEntries } from './system-prompt'
 
-function definition(name: SessionTool) {
+function definition(name: SessionTool, project: boolean) {
   const schema = unwrapLazyZodSchema(toolSchemas[name])
   const {
     $schema: _schema,
     description,
     ...parameters
   } = z.toJSONSchema(schema, { target: 'draft-7' })
+  if (project && ['ls', 'read', 'find', 'grep', 'edit', 'write'].includes(name)) {
+    parameters.properties = {
+      ...parameters.properties,
+      target: {
+        type: 'string',
+        description:
+          'Exact project worktree target ID. Omit for current workspace. Only attached children accept writes.'
+      }
+    }
+  }
   return { type: 'function', function: { name, description, parameters } }
 }
 
@@ -248,7 +258,9 @@ export async function complete(
   onText: (part: string, phase?: HarnessPhase) => void
 ): Promise<HarnessCompletion> {
   const available = availableHarnessTools(model, configuredTools, request)
-  const tools = request.finishWithResults ? [] : available.map(definition)
+  const tools = request.finishWithResults
+    ? []
+    : available.map((name) => definition(name, available.includes('project')))
   const system = harnessSystemEntries(model, request, available)
   const content = system.map((entry) => entry.text).join('\n\n')
   const messages = harnessTurnMessages(request, model)

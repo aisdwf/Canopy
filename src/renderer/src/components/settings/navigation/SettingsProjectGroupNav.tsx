@@ -157,7 +157,7 @@ function SettingsProjectGroupScriptsRow({
     >
       <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
       <span className="min-w-0 truncate">
-        {t('settings.projects.scripts', 'Scripts')}
+        {t('myHarness.groupSettings', 'Group settings')}
         {showHostSuffix && hostLabel ? (
           <span className="font-normal text-muted-foreground"> ({hostLabel})</span>
         ) : null}

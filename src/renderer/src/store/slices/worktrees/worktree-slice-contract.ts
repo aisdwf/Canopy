@@ -173,7 +173,7 @@ export type WorktreeSlice = {
   createWorktree: (
     repoId: string,
     name: string,
-    baseBranch?: string,
+    baseBranchOrOptions?: string | CreateWorktreeCallOptions,
     setupDecision?: SetupDecision,
     sparseCheckout?: CreateSparseCheckoutRequest,
     /** Optional activation-funnel source; existing callers default to unknown. */

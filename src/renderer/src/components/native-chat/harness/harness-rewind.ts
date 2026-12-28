@@ -11,7 +11,7 @@ import { normalizeRuntimePathForComparison } from '../../../../../shared/file-ac
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { checkedPath } from './harness-tools'
+import { checkedPath } from './harness-workspace'
 
 export type HarnessEdit = {
   path: string
@@ -20,9 +20,15 @@ export type HarnessEdit = {
   undo: { index: number; oldText: string; insertedLength: number } | null
 }
 
-export type HarnessChange = HarnessEdit & { turn: number; files: RuntimeFileOperationArgs }
+export type HarnessChange = HarnessEdit & {
+  turn: number
+  files: RuntimeFileOperationArgs
+  target?: string
+}
 
 type Restore = {
+  files: RuntimeFileOperationArgs
+  verify: () => void
   path: string
   filePath: string
   current: string
@@ -103,17 +109,24 @@ async function replace(
 
 export async function restoreHarnessChanges(
   changes: readonly HarnessChange[],
-  files: RuntimeFileOperationArgs
+  owner: RuntimeFileOperationArgs,
+  resolveTarget: (target: string) => RuntimeFileOperationArgs
 ): Promise<string> {
-  const root = files.worktreePath
-  if (!root) {
-    throw new Error(translate('myHarness.workspace', 'Select a workspace'))
+  function fileContext(files: RuntimeFileOperationArgs) {
+    const root = files.worktreePath
+    if (!root) {
+      throw new Error(translate('myHarness.workspace', 'Select a workspace'))
+    }
+    return { files, root, signal: new AbortController().signal }
   }
-  const context = { files, root, signal: new AbortController().signal }
   const plan = new Map<string, Restore>()
   // Validate every intermediate state, including user edits between two Finch edits.
   for (const change of changes.toReversed()) {
-    checkOwner(change.files, files)
+    const currentOwner = () => (change.target ? resolveTarget(change.target) : owner)
+    const files = currentOwner()
+    const verify = () => checkOwner(change.files, currentOwner())
+    verify()
+    const context = fileContext(files)
     const { path, filePath, undo } = change
     let entry = plan.get(filePath)
     if (!entry) {
@@ -122,7 +135,7 @@ export async function restoreHarnessChanges(
         throw conflict(path)
       }
       const current = await readText(files, filePath)
-      entry = { path, filePath, current, previous: current }
+      entry = { files, verify, path, filePath, current, previous: current }
       plan.set(filePath, entry)
     }
     const text = entry.previous
@@ -135,9 +148,16 @@ export async function restoreHarnessChanges(
   }
 
   const rollback: { path: string; run: () => Promise<void> }[] = []
-  const staged: { backup: string; relative: string; content: string }[] = []
+  const staged: {
+    files: RuntimeFileOperationArgs
+    backup: string
+    relative: string
+    content: string
+  }[] = []
   try {
-    for (const { path, filePath, current, previous } of plan.values()) {
+    for (const { files, verify, path, filePath, current, previous } of plan.values()) {
+      verify()
+      const context = fileContext(files)
       await checkedPath(context, path)
       checkDraft(filePath)
       if (previous !== null) {
@@ -166,7 +186,7 @@ export async function restoreHarnessChanges(
         if ((await readText(files, backup)) !== current) {
           throw conflict(path)
         }
-        staged.push({ backup, relative, content: current })
+        staged.push({ files, backup, relative, content: current })
       }
     }
   } catch (error) {
@@ -190,7 +210,8 @@ export async function restoreHarnessChanges(
     throw error
   }
   const remaining: string[] = []
-  for (const { backup, relative, content } of staged) {
+  for (const { files, backup, relative, content } of staged) {
+    const context = fileContext(files)
     try {
       await checkedPath(context, relative)
       if ((await readText(files, backup)) !== content) {

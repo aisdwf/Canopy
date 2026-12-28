@@ -6,14 +6,12 @@ import {
   type HarnessInput,
   type HarnessRequest
 } from '../../shared/harness'
-import type {
-  HarnessSessionSaveInput,
-  HarnessTitleSource
-} from '../../shared/harness-history'
+import type { HarnessSessionSaveInput, HarnessTitleSource } from '../../shared/harness-history'
 import { isFullTrustWindowSender } from '../window/app-window-registry'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { readConfig, saveConfig, summary, withToolSettings } from './config'
 import { listModels } from './model-catalog'
+import { projectShell } from './project-shell'
 import { complete } from './completion'
 import { worktreeTempEnv } from '../workspaces/worktree-temp'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
@@ -59,21 +57,23 @@ async function run(
         await import('../providers/shell-launch/windows/pwsh-install-candidates')
       const windows = process.platform === 'win32'
       const temp = await worktreeTempEnv(request.workspace)
-      const result = await execFileCapture(
-        windows ? getWindowsPowerShellPath(process.env) : '/bin/sh',
-        windows
-          ? ['-NoProfile', '-NonInteractive', '-Command', request.command]
-          : ['-c', request.command],
-        {
-          cwd: request.workspace,
-          env: temp && overlayEnvironmentVariables(process.env, temp, process.platform),
-          signal,
-          timeout: 60000,
-          windowsHide: true,
-          maxBuffer: 1024 * 1024,
-          encoding: 'utf8'
-        }
-      )
+      const shell = request.protectedPaths?.length
+        ? await projectShell(request.command, request.protectedPaths)
+        : windows
+          ? {
+              file: getWindowsPowerShellPath(process.env),
+              args: ['-NoProfile', '-NonInteractive', '-Command', request.command]
+            }
+          : { file: '/bin/sh', args: ['-c', request.command] }
+      const result = await execFileCapture(shell.file, shell.args, {
+        cwd: request.workspace,
+        env: temp && overlayEnvironmentVariables(process.env, temp, process.platform),
+        signal,
+        timeout: 60000,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024,
+        encoding: 'utf8'
+      })
       return ['Exit 0', result.stdout, result.stderr].filter(Boolean).join('\n')
     }
     return await complete(request, model, config.tools, signal, (part, phase) => {

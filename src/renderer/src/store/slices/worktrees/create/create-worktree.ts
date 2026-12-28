@@ -53,7 +53,7 @@ export function createCreateWorktree(
     callState,
     repoId,
     name,
-    baseBranch,
+    baseBranchOrOptions,
     setupDecision = 'inherit',
     sparseCheckout,
     telemetrySource,
@@ -76,8 +76,10 @@ export function createCreateWorktree(
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     compareBaseRef,
-    options
+    trailingOptions
   ) => {
+    const baseBranch = typeof baseBranchOrOptions === 'string' ? baseBranchOrOptions : undefined
+    const options = typeof baseBranchOrOptions === 'object' ? baseBranchOrOptions : trailingOptions
     const request: WorktreeCreateRequest = {
       repoId,
       name,

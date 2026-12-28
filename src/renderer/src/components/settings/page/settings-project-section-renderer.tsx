@@ -1,8 +1,9 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AddSettingsProjectButton } from '../repository/project/AddSettingsProjectButton'
+import { ProjectGroupContextSection } from '../repository/project/ProjectGroupContextSection'
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
@@ -68,22 +69,21 @@ export function renderProjectSettingsSections(
         ) : null}
       </SettingsSection>
       {model.hookSettingsGroups.map((group) => {
-        const owner = projectGroupHookOwner(group)
-        if (!owner) {
-          return null
-        }
-        const id = getSettingsGroupSectionId(owner.id)
+        const id = getSettingsGroupSectionId(projectGroupHookTrustKey(group))
         return (
           <SettingsSection
             key={id}
             id={id}
             back={projectSettingsBack}
             title={group.settingsLabel ?? group.name}
-            description={owner.path}
+            description={group.parentPath ?? undefined}
             searchEntries={navigation.getSectionSearchEntries(id)}
           >
             {view.isSectionMounted(id) ? (
-              <ProjectGroupHooksSection key={owner.id} group={group} />
+              <div className="space-y-7">
+                <ProjectGroupContextSection group={group} />
+                {group.hookSupport?.setup && <ProjectGroupHooksSection group={group} />}
+              </div>
             ) : null}
           </SettingsSection>
         )

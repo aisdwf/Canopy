@@ -27,7 +27,7 @@ import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lin
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
-import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
+import { assertLineageParent } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
 type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
@@ -111,11 +111,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   // Checked just before each write, with no await between, so nothing moves it in between.
   const assertParentUnchanged = (): void => {
-    if (
-      lineage?.ifParentWorkspace !== undefined &&
-      currentParentWorkspaceKey(args.store, worktree.id) !== lineage.ifParentWorkspace
-    ) {
-      throw new Error(`${LINEAGE_PARENT_CHANGED}: the workspace was moved since.`)
+    if (lineage?.ifParentWorkspace !== undefined) {
+      assertLineageParent(
+        currentParentWorkspaceKey(args.store, worktree.id),
+        lineage.ifParentWorkspace
+      )
     }
   }
   if (lineage?.noParent === true) {

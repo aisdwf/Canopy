@@ -52,13 +52,13 @@ export function usesQwen38(model: Pick<HarnessModel, 'model' | 'profile'>): bool
 
 export const workflowTools = ['set_task_stage', 'get_issue', 'update_issue', 'prepare_pr'] as const
 export type WorkflowTool = (typeof workflowTools)[number]
-export type SessionTool = HarnessTool | WorkflowTool | 'svn' | 'set_title'
+export type SessionTool = HarnessTool | WorkflowTool | 'svn' | 'set_title' | 'project'
 export const sessionTools = [...harnessTools, 'svn', ...workflowTools, 'set_title'] as const
 
 export function availableHarnessTools(
   model: Pick<HarnessModel, 'tools' | 'toolCall'>,
   tools: SessionTool[],
-  context: Pick<HarnessRequest, 'localWorkspace' | 'workflow' | 'svnWorkingCopy'>
+  context: Pick<HarnessRequest, 'localWorkspace' | 'workflow' | 'svnWorkingCopy' | 'project'>
 ): SessionTool[] {
   if (model.toolCall === false) {
     return []
@@ -71,6 +71,9 @@ export function availableHarnessTools(
     'set_title',
     ...(context.workflow?.tools ?? []).filter((name) => tools.includes(name))
   ]
+  if (context.project && enabled.includes('read')) {
+    available.push('project')
+  }
   if (context.svnWorkingCopy && enabled.includes('read') && tools.includes('svn')) {
     available.push('svn')
   }
@@ -162,7 +165,21 @@ export type HarnessMessage =
   | HarnessReply
   | { role: 'tool'; tool_call_id: string; content: string }
 
+export type HarnessProject = {
+  groups: { name: string; description?: string; instructions?: string }[]
+  sessionId: string
+  repoId: string
+  repositories: { repoId: string; name: string; path: string; kind: string }[]
+  worktrees: {
+    repoId: string
+    target: string
+    branch: string
+    relation: 'baseline' | 'parent' | 'child'
+  }[]
+}
+
 export type HarnessRequest = {
+  project?: HarnessProject
   requestId: string
   thinking?: ThinkingMode
   finishWithResults?: boolean
@@ -185,6 +202,7 @@ export type HarnessApi = {
   shell: (
     request: Pick<HarnessRequest, 'modelId' | 'revision' | 'requestId' | 'workspace'> & {
       command: string
+      protectedPaths?: string[]
     }
   ) => Promise<string>
   cancel: (requestId: string) => Promise<void>
