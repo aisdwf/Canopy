@@ -30,6 +30,7 @@ export function useComposerExternalSync(target: ComposerTargetState): ComposerEx
     tuiAgent: target.workspaceIdentityState.tuiAgent
   })
   const linkedItemLookupEffects = useLinkedItemLookupEffects({
+    isProjectGroupTarget: target.runtimeTargetSelection.isProjectGroupTarget,
     baseBranch: target.workspaceIdentityState.baseBranch,
     linkPopoverOpen: target.asyncComposerState.linkPopoverOpen,
     linkQuery: target.asyncComposerState.linkQuery,

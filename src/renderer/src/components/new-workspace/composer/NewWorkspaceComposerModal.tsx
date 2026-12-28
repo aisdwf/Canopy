@@ -25,6 +25,8 @@ import { NewWorkspaceComposerDialog } from './NewWorkspaceComposerDialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { searchRuntimeRepoBaseRefs } from '@/runtime/source-control/references/runtime-repo-client'
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { translate } from '@/i18n/i18n'
@@ -109,7 +111,7 @@ function QuickTabBody({
     onComposerNodeChange,
     nameInputRef,
     submitQuick,
-    createDisabled,
+    createDisabled: composerDisabled,
     parentBranchPrefill,
     selectAddedProjectRepo,
     selectAddedProjectGroup
@@ -135,23 +137,72 @@ function QuickTabBody({
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
     enableIssueAutomation: modalData.enableIssueAutomation === true
   })
-  const [draft, setDraft] = React.useState<WorkflowDraft>()
+  const isFolderWorkspaceTarget =
+    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
+    'project-group'
+  const [draft, setDraft] = React.useState<WorkflowDraft | undefined>(modalData.workflow)
   const owner = {
     repoId: cardProps.repoId,
     hostId: cardProps.selectedRepoExecutionHostId ?? 'local'
   } as const
-  const workflow = draft?.key === repoKey(owner) ? draft : workflowDraft(owner)
+  const key = repoKey(owner)
+  if (draft && ((cardProps.selectedRepo && draft.key !== key) || isFolderWorkspaceTarget)) {
+    setDraft(undefined)
+  }
+  const workflow = draft?.key === key ? draft : workflowDraft(owner)
+  const manualWorktree = cardProps.selectedRepoIsGit && !isFolderWorkspaceTarget
+  const [baseResolvedFor, setBaseResolvedFor] = React.useState<string>()
+  if (baseResolvedFor && (baseResolvedFor !== key || !manualWorktree)) {
+    setBaseResolvedFor(undefined)
+  }
+  const preferMain =
+    manualWorktree &&
+    !!owner.repoId &&
+    baseResolvedFor !== key &&
+    !cardProps.baseBranch &&
+    !cardProps.smartNameSelection &&
+    !cardProps.selectedRepo?.worktreeBaseRef &&
+    !cardProps.selectedRepoRequiresConnection &&
+    !cardProps.creating
+  const createDisabled =
+    composerDisabled || preferMain || (!isFolderWorkspaceTarget && !!workflow.pending)
+  const onBaseBranchChange = useLatestHandler(cardProps.onBaseBranchChange)
+  useEffect(() => {
+    if (!preferMain) {
+      return
+    }
+    let active = true
+    void searchRuntimeRepoBaseRefs(owner.hostId, owner.repoId, 'origin/main', 30)
+      .catch(() => [])
+      .then((refs) => {
+        if (!active) {
+          return
+        }
+        setBaseResolvedFor(key)
+        const main = refs.find((ref) => ref === 'refs/remotes/origin/main' || ref === 'origin/main')
+        if (main) {
+          onBaseBranchChange(main)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [preferMain, key, owner.hostId, owner.repoId, onBaseBranchChange])
   const handleCreate = useCallback(async (): Promise<void> => {
     if (createDisabled) {
       return
     }
-    const workflowError = validateWorkflow(workflow)
+    const workflowError = !isFolderWorkspaceTarget && validateWorkflow(workflow)
     if (workflowError) {
       toast.error(workflowError)
       return
     }
     await submitQuick(null, {
-      workflow: draft === workflow || workflow.enabled.length ? workflow : undefined,
+      workflow:
+        !isFolderWorkspaceTarget && (draft === workflow || workflow.enabled.length)
+          ? workflow
+          : undefined,
+      onResetForNextCreate: () => setDraft(undefined),
       setupOnly: true,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
@@ -161,7 +212,7 @@ function QuickTabBody({
           ...modalData,
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
-          ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
+          ...reopenedBaseBranch(parentBranchPrefill, cardProps),
           initialWorkspaceTarget:
             cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
               ? {
@@ -171,6 +222,7 @@ function QuickTabBody({
                 }
               : modalData.initialWorkspaceTarget,
           linkedWorkItem: cardProps.linkedWorkItem,
+          workflow: draft === workflow ? draft : undefined,
           recovery: { agent: null, note: cardProps.note }
         }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
@@ -187,6 +239,7 @@ function QuickTabBody({
     })
   }, [
     createDisabled,
+    isFolderWorkspaceTarget,
     draft,
     workflow,
     submitQuick,
@@ -200,9 +253,6 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const isFolderWorkspaceTarget =
-    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
-    'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -234,7 +284,7 @@ function QuickTabBody({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
-  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData)
+  const hasUnsavedDraft = draft === workflow || hasComposerModalUnsavedDraft(cardProps, modalData)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
   const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
   return (
@@ -260,10 +310,16 @@ function QuickTabBody({
         onComposerNodeChange={onComposerNodeChange}
         nameInputRef={nameInputRef}
         {...cardProps}
+        onBaseBranchChange={(branch) => {
+          setBaseResolvedFor(key)
+          cardProps.onBaseBranchChange(branch)
+        }}
         workflowFields={
           cardProps.repoId && (
             <TaskWorkflowFields
-              key={repoKey(owner)}
+              key={key}
+              creation={manualWorktree}
+              disabled={cardProps.creating}
               draft={workflow}
               onChange={setDraft}
               git={cardProps.selectedRepoIsGit}

@@ -93,6 +93,7 @@ export function NewWorkspaceComposerNameSection({
 }: NewWorkspaceComposerNameSectionProps): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
+  const textOnly = smartNameRepoSwitchTarget !== 'task-source'
   const showBaseRefPicker =
     Boolean(onBaseBranchChange) &&
     shouldShowComposerBaseRefPicker({
@@ -108,7 +109,7 @@ export function NewWorkspaceComposerNameSection({
           htmlFor={inputId}
           className="min-w-0 truncate text-xs font-medium text-muted-foreground"
         >
-          {selectedRepoIsGit
+          {!textOnly || smartNameSelection
             ? t('auto.components.NewWorkspaceComposerCard.ac3748dcda', 'Create From')
             : t('auto.components.NewWorkspaceComposerCard.0ee17638fe', 'Workspace name')}{' '}
           <span className="text-muted-foreground/70">
@@ -116,13 +117,18 @@ export function NewWorkspaceComposerNameSection({
           </span>
         </label>
         {showBaseRefPicker && onBaseBranchChange ? (
-          <ComposerBaseRefPicker
-            repoId={repoId}
-            baseBranch={baseBranch}
-            onBaseBranchChange={onBaseBranchChange}
-            resetHint={startFromResetHint}
-            readOnly={selectedRepoRequiresConnection}
-          />
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t('myHarness.worktreeBase', 'Base')}
+            </span>
+            <ComposerBaseRefPicker
+              repoId={repoId}
+              baseBranch={baseBranch}
+              onBaseBranchChange={onBaseBranchChange}
+              resetHint={startFromResetHint}
+              readOnly={selectedRepoRequiresConnection}
+            />
+          </div>
         ) : null}
       </div>
       <SmartWorkspaceNameField
@@ -149,7 +155,7 @@ export function NewWorkspaceComposerNameSection({
           'auto.components.NewWorkspaceComposerCard.connectProjectFirst',
           'Connect this project first'
         )}
-        textOnly={!selectedRepoIsGit}
+        textOnly={textOnly}
         branchesEnabled={branchesEnabled}
         repoBackedSourcesDisabled={repoBackedSourcesDisabled}
         repoBackedSearchRepos={repoBackedSearchRepos}
