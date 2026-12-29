@@ -26,6 +26,10 @@ import {
 } from '@/lib/workspace/activation/initial-surface/worktree-setup-issue-command-queue'
 import { applyDefaultTerminalTabs } from '@/lib/workspace/activation/initial-surface/worktree-default-terminal-tabs'
 import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
+import {
+  canOpenDefaultHarnessChat,
+  openHarnessChat
+} from '@/lib/agent-session/launch/open-harness-chat'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { findPendingWorktreeCreationId } from '../../creation/pending-worktree-creation'
 
@@ -236,6 +240,7 @@ export function ensureWorktreeHasInitialTerminal(
   if (
     opts?.seedUserDefaultSurface === true &&
     !hasExplicitLaunchWork &&
+    !opts.initialCwd &&
     opts.activateCreatedTabs !== false
   ) {
     const defaultChat = openDefaultAgentChatInEmptyWorkspace(
@@ -254,6 +259,12 @@ export function ensureWorktreeHasInitialTerminal(
     )
     if (defaultChat) {
       return defaultChat.primaryTabId
+    }
+    if (canOpenDefaultHarnessChat(worktreeId)) {
+      const finchTabId = openHarnessChat(worktreeId)
+      if (finchTabId) {
+        return finchTabId
+      }
     }
   }
 

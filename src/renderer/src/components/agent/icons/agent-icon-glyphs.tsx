@@ -200,6 +200,70 @@ export function OpenCodeIcon({
   )
 }
 
+export function FinchIcon({
+  size = 14,
+  className,
+  monochrome = false
+}: {
+  size?: number
+  className?: string
+  monochrome?: boolean
+}): React.JSX.Element {
+  const id = React.useId().replace(/:/g, '')
+  const bodyGradientId = `${id}-finch-body`
+  const wingGradientId = `${id}-finch-wing`
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+      className={cn(monochrome && 'text-current', className)}
+    >
+      {monochrome ? null : (
+        <defs>
+          <linearGradient
+            id={bodyGradientId}
+            x1="3"
+            y1="19"
+            x2="21"
+            y2="5"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0" stopColor="#0ea5e9" />
+            <stop offset="0.52" stopColor="#14b8a6" />
+            <stop offset="1" stopColor="#34d399" />
+          </linearGradient>
+          <linearGradient
+            id={wingGradientId}
+            x1="5"
+            y1="14"
+            x2="16"
+            y2="8"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0" stopColor="#ffffff" stopOpacity="0.42" />
+            <stop offset="1" stopColor="#ffffff" stopOpacity="0.1" />
+          </linearGradient>
+        </defs>
+      )}
+      <path
+        d="M21.8 9.2L19 7.8C18.4 5.5 16.3 4 13.8 4C11.1 4 9.2 5.7 8.1 8.1L2.2 14.3C1.8 14.7 2.1 15.5 2.7 15.5H6.1L4.1 18.8C3.8 19.3 4.2 20 4.8 19.9L9.8 18.8C10.9 19.2 12.1 19.4 13.4 19.2C16.9 18.7 19.5 15.7 19.5 12.1V11.2L21.9 10.1C22.2 9.9 22.2 9.4 21.8 9.2Z"
+        fill={monochrome ? 'currentColor' : `url(#${bodyGradientId})`}
+      />
+      <path
+        d="M15.6 10.6C14 14.2 10.8 16.2 6.8 16.4L9.2 11.4C10.5 9.1 12.9 8.1 15.2 8.7C15.8 8.9 15.9 9.9 15.6 10.6Z"
+        fill={monochrome ? 'currentColor' : `url(#${wingGradientId})`}
+        fillOpacity={monochrome ? 0.25 : 1}
+      />
+      {monochrome ? null : <circle cx="15.8" cy="7.5" r="0.9" fill="#042f2e" fillOpacity="0.7" />}
+    </svg>
+  )
+}
+
 export function AgentLetterIcon({
   letter,
   size = 14,

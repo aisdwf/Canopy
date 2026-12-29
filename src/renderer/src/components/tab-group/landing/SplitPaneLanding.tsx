@@ -3,8 +3,8 @@ import { canOpenHarnessChat, openHarnessChat } from '@/lib/agent-session/launch/
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { Fragment, useCallback, useRef, useState } from 'react'
-import { FilePlus, Globe, MessageSquare, TerminalSquare, X } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { FilePlus, Globe, TerminalSquare, X } from 'lucide-react'
+import { FinchIcon } from '@/components/agent/icons/agent-icon-glyphs'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -115,11 +115,11 @@ export function SplitPaneLanding({
       .openNewMarkdownInActiveWorkspace(groupId)
       .catch(showClientCreationActionError)
   }
-  const actions: LandingAction[] = [
+  const candidateActions: (LandingAction | null)[] = [
     workspaceAgents && canOpenHarnessChat(worktreeId)
       ? {
           id: 'agent',
-          icon: MessageSquare,
+          icon: FinchIcon,
           label: t('myHarness.newChat', 'New {{agent}} chat', { agent: AGENT_NAME }),
           shortcut: agentShortcut,
           onSelect: () => openHarnessChat(worktreeId, groupId)
@@ -148,7 +148,8 @@ export function SplitPaneLanding({
       shortcut: markdownShortcut,
       onSelect: openMarkdown
     }
-  ].filter(
+  ]
+  const actions = candidateActions.filter(
     (action): action is LandingAction => action !== null && landingQueryMatches(action.label, query)
   )
   const searching = query.trim() !== ''
@@ -360,7 +361,7 @@ const NARROW_CARD_WIDTH = 300
 
 type LandingAction = {
   id: string
-  icon: LucideIcon
+  icon: React.ComponentType<{ className?: string }>
   label: string
   shortcut: string | null
   onSelect: () => void

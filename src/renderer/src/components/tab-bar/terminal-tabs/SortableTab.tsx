@@ -2,7 +2,8 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { MessageSquare, Minimize2 } from 'lucide-react'
+import { Minimize2 } from 'lucide-react'
+import { FinchIcon } from '@/components/agent/icons/agent-icon-glyphs'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
@@ -154,8 +155,7 @@ export default function SortableTab({
     showUnreadActivity,
     progress: programProgress,
     identity:
-      identityIcon ??
-      (nativeChat?.agent === 'harness' ? <MessageSquare className="size-3" /> : undefined)
+      identityIcon ?? (nativeChat?.agent === 'harness' ? <FinchIcon size={12} /> : undefined)
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {

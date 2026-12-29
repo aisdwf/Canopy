@@ -1,6 +1,5 @@
-import { AGENT_NAME } from '../../../../../shared/app-lifecycle/identity/app-identity'
 import React from 'react'
-import { FilePlus, FileText, Globe, MessageSquare, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -35,7 +34,6 @@ export type TabBarStaticCreateMenuActions = Pick<
   | 'onOpenFileTab'
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
-  onNewAgentTab?: () => void
   newTabMenuSurface?: NewTabMenuSurface
 }
 
@@ -106,18 +104,6 @@ export function TabBarStaticCreateMenu({
             }
           }
         ]
-  const agentItems: TabBarCreateRowItem[] =
-    !terminalOnly && props.onNewAgentTab
-      ? [
-          {
-            id: 'agent',
-            label: t('myHarness.newChat', 'New {{agent}} chat', { agent: AGENT_NAME }),
-            icon: <MessageSquare className={ICON_CLASS} />,
-            actionId: 'tab.newAgent',
-            run: props.onNewAgentTab
-          }
-        ]
-      : []
   const browserItems: TabBarCreateRowItem[] =
     !terminalOnly && managedBrowserCreationEnabled
       ? [
@@ -207,7 +193,6 @@ export function TabBarStaticCreateMenu({
           ...simulatorItems
         ]
       : [
-          ...agentItems,
           ...terminalItems,
           ...browserItems,
           ...markdownItems,
