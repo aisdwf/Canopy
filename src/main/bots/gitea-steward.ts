@@ -6,8 +6,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import type { Bot } from '../../shared/bot-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
-import { readBoardConnection } from '../gitea/board-connection'
-import { boardSnapshot } from '../gitea/issue-board'
 import { botHomeFolder } from './bot-home'
 import { runtimeBotAutomationSessions } from './bot-automation-sessions'
 import {
@@ -43,6 +41,10 @@ export async function checkGiteaAssignments(runtime: OrcaRuntimeService): Promis
   if (!directory || !bots.length || !runtime.bots.enabled()) {
     return
   }
+  const [{ readBoardConnection }, { boardSnapshot }] = await Promise.all([
+    import('../gitea/board-connection'),
+    import('../gitea/issue-board')
+  ])
   const { auth } = await readBoardConnection()
   if (!auth) {
     return
