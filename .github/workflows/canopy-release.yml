@@ -68,6 +68,11 @@ jobs:
       - name: Build native helpers
         if: runner.os != 'Linux'
         run: pnpm run build:native
+      - name: Prepare Linux native helpers
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/prepare-wayland-clipboard
+        with:
+          save-cache: 'true'
       - name: Prepare Electron runtime
         run: pnpm run ensure:electron-runtime
       - name: Stage bundled SVN CLI (Windows)
@@ -80,12 +85,28 @@ jobs:
             node config/scripts/desktop-distribution/windows/stage-bundled-svn.mjs \
               --from-zip "$CANOPY_SVN_ZIP_URL" --sha256 "$CANOPY_SVN_ZIP_SHA256"
           else
-            choco install svn --yes --no-progress
-            svn_exe=$(command -v svn.exe || true)
-            if [[ -z "$svn_exe" && -f '/c/Program Files/SlikSvn/bin/svn.exe' ]]; then
-              svn_exe='/c/Program Files/SlikSvn/bin/svn.exe'
+            choco install sliksvn --yes --no-progress
+            svn_exe=''
+            for candidate in \
+              '/c/Program Files/SlikSvn/bin/svn.exe' \
+              '/c/Program Files (x86)/SlikSvn/bin/svn.exe' \
+              '/c/Program Files/Subversion/bin/svn.exe' \
+              '/c/Program Files (x86)/Subversion/bin/svn.exe'; do
+              if [[ -f "$candidate" ]]; then
+                svn_exe="$candidate"
+                break
+              fi
+            done
+            if [[ -z "$svn_exe" ]]; then
+              found=$(command -v svn.exe || true)
+              if [[ -n "$found" ]] && compgen -G "$(dirname "$found")/*.dll" > /dev/null; then
+                svn_exe="$found"
+              fi
             fi
-            test -n "$svn_exe"
+            if [[ -z "$svn_exe" ]]; then
+              echo "Could not locate installed svn.exe with runtime DLLs" >&2
+              exit 1
+            fi
             node config/scripts/desktop-distribution/windows/stage-bundled-svn.mjs \
               --from-dir "$(dirname "$svn_exe")"
           fi
