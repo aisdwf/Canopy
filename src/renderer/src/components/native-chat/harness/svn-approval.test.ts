@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { executeTool } from './harness-tools'
+import { setAgentFullAccessPolicy } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { effectiveFinchPermission, executeTool } from './harness-tools'
 
 it('requires approval for SVN writes even in a full-access Finch session', async () => {
   const operation = { action: 'commit', paths: ['示例.ts'], message: '更新' }
@@ -30,4 +31,17 @@ it('requires approval for SVN writes even in a full-access Finch session', async
       }
     )
   ).rejects.toBe(denied)
+})
+
+it('delegation respects both session choices and the effective team ceiling', () => {
+  expect(effectiveFinchPermission('full-access', 'ask')).toBe('ask')
+  expect(effectiveFinchPermission('ask', 'auto')).toBe('ask')
+  expect(effectiveFinchPermission('full-access', 'auto')).toBe('auto')
+  setAgentFullAccessPolicy(() => true)
+  try {
+    expect(effectiveFinchPermission('auto', 'full-access')).toBe('ask')
+    expect(effectiveFinchPermission('full-access', 'auto')).toBe('ask')
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
 })

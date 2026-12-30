@@ -43,6 +43,11 @@ function blocks(message: HarnessMessage): NativeChatBlock[] {
     ]
   }
   const result: NativeChatBlock[] = message.content ? [{ type: 'text', text: message.content }] : []
+  if (message.role === 'user') {
+    for (const url of message.images ?? []) {
+      result.push({ type: 'image-ref', url })
+    }
+  }
   if (message.role === 'assistant') {
     for (const call of message.tool_calls ?? []) {
       result.push({
@@ -85,6 +90,29 @@ export function harnessTranscript(
       blocks: blocks(message)
     }))
   }
+}
+
+export function harnessSettledTurns(
+  sessionId: string,
+  messages: HarnessMessage[],
+  timings: readonly NativeChatMessage['responseTiming'][]
+) {
+  const settled = new Map<string, { startedAt: number; workedSeconds: number } | null>()
+  let key: string | undefined
+  for (const [index, message] of messages.entries()) {
+    if (message.role === 'user') {
+      key = `${sessionId}:${index}`
+      settled.set(key, null)
+    }
+    const timing = timings[index]
+    if (key && message.role === 'assistant' && !message.tool_calls?.length && timing) {
+      settled.set(key, {
+        startedAt: Math.max(0, (timing.finishedAt ?? 0) - timing.elapsedMs),
+        workedSeconds: Math.floor(timing.elapsedMs / 1000)
+      })
+    }
+  }
+  return settled
 }
 
 export function harnessOptions(
@@ -181,10 +209,10 @@ export function harnessOptions(
           store.setState({
             modelId: selected.id,
             thinking: undefined,
-            permissionMode: 'ask',
+            permissionMode,
             snapshot: undefined
           })
-          return { snapshot: snapshot(selected, undefined, 'ask') }
+          return { snapshot: snapshot(selected, undefined, permissionMode) }
         }
         if (!model) {
           return { snapshot: optionSnapshot }
@@ -198,7 +226,7 @@ export function harnessOptions(
         }
         const mode = thinkingChoices(t, model).find((item) => item.value === value)
         if (id === 'thinking' && mode) {
-          const permission = state.modelId === model.id ? state.permissionMode : 'ask'
+          const permission = state.modelId === model.id ? state.permissionMode : permissionMode
           store.setState({ modelId: model.id, thinking: mode.value, permissionMode: permission })
           return { snapshot: snapshot(model, mode.value, permission) }
         }

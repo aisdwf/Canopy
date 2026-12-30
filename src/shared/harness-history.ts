@@ -25,7 +25,17 @@ export type HarnessSessionPreviewMessage = {
   text: string
 }
 
+export type HarnessRewind = {
+  sessionId: string
+  workspace: string
+  worktreeId: string
+  executionHostId: string
+  historyRevision: string
+  index: number
+}
+
 export type HarnessSessionSummary = {
+  historyRevision: string
   sessionId: string
   title: string
   titleSource?: HarnessTitleSource
@@ -82,6 +92,7 @@ export type HarnessStoredSession = HarnessSessionSummary & {
 }
 
 export type HarnessSessionSaveInput = {
+  historyRevision?: string
   sessionId: string
   title?: string
   titleSource?: HarnessTitleSource
@@ -119,7 +130,9 @@ export function deriveHarnessSessionTitle(messages: readonly HarnessMessage[]): 
   if (firstUser && firstUser.role === 'user') {
     return compactText(firstUser.content, MAX_TITLE_LENGTH)
   }
-  return 'Finch'
+  return messages.some((message) => message.role === 'user' && message.images?.length)
+    ? 'Finch · 🖼'
+    : 'Finch'
 }
 
 export function deriveHarnessPreviewMessages(
@@ -132,8 +145,11 @@ export function deriveHarnessPreviewMessages(
     index--
   ) {
     const message = messages[index]
-    if (message.role === 'user' && message.content.trim()) {
-      preview.push({ role: 'user', text: compactText(message.content, MAX_PREVIEW_TEXT_LENGTH) })
+    if (message.role === 'user' && (message.content.trim() || message.images?.length)) {
+      preview.push({
+        role: 'user',
+        text: compactText(message.content || '🖼', MAX_PREVIEW_TEXT_LENGTH)
+      })
     } else if (message.role === 'assistant' && message.content?.trim()) {
       preview.push({
         role: 'assistant',

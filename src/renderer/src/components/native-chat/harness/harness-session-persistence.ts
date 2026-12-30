@@ -1,7 +1,9 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { HarnessModel } from '../../../../../shared/harness'
-import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import { workflowHost } from '@/lib/workspace/task-workflow'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   HARNESS_SESSIONS_CHANGED_EVENT,
@@ -13,9 +15,7 @@ import { requestSnapshot, stepDuration } from './harness-observation'
 import { inferenceMetrics } from '../../../../../shared/native-chat/context-inspection'
 import type { SessionStore } from './harness-store'
 
-const saveQueues = new Map<string, Promise<void>>()
-
-function emitHarnessSessionsChanged(): void {
+export function emitHarnessSessionsChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
   }
@@ -34,7 +34,7 @@ export function syncOpenHarnessTabTitles(sessionId: string, title: string): void
         tab.entityId === sessionId &&
         tab.label !== normalized
       ) {
-        state.setTabLabel(tab.id, normalized)
+        appStoreActions.setTabLabel(tab.id, normalized)
       }
     }
   }
@@ -51,37 +51,37 @@ export async function renameHarnessSessionTitle(args: {
     return null
   }
   const source: HarnessTitleSource = args.source ?? 'user'
-  args.store?.setState({ title: normalized, titleSource: source })
-  syncOpenHarnessTabTitles(args.sessionId, normalized)
-  const api = window.api.harness
-  if (!api?.renameSession) {
-    return normalized
+  const updated = await window.api.harness.renameSession(
+    args.sessionId,
+    normalized,
+    source,
+    source === 'model' ? args.store?.getState().historyRevision : undefined
+  )
+  if (!updated) {
+    return null
   }
-  const updated = await api.renameSession(args.sessionId, normalized, source)
+  args.store?.setState({ title: updated.title, titleSource: updated.titleSource })
+  syncOpenHarnessTabTitles(args.sessionId, updated.title)
   emitHarnessSessionsChanged()
-  return updated?.title ?? normalized
+  return updated.title
 }
 
-export function persistHarnessSession(args: {
+type SessionOwner = {
   sessionId: string
   store: SessionStore
   worktree: Worktree
   executionHostId?: string
   modelName?: string
-}): void {
-  const api = window.api.harness
-  const root = workspaceFileRoot(args.worktree)
-  if (!api?.saveSession || !root) {
-    return
-  }
+}
+
+export function sessionPayload(args: SessionOwner, root: string): HarnessSessionSaveInput {
   const state = args.store.getState()
-  const payload: HarnessSessionSaveInput = {
+  return {
     sessionId: args.sessionId,
-    ...(state.title ? { title: state.title } : {}),
-    ...(state.titleSource ? { titleSource: state.titleSource } : {}),
+    historyRevision: state.historyRevision,
     workspace: root,
     worktreeId: args.worktree.id,
-    executionHostId: args.executionHostId ?? args.worktree.hostId ?? 'local',
+    executionHostId: args.executionHostId ?? workflowHost(args.worktree),
     branch:
       !args.worktree.unverified && root === args.worktree.path ? args.worktree.branch : undefined,
     modelId: state.modelId,
@@ -90,26 +90,8 @@ export function persistHarnessSession(args: {
     permissionMode: state.permissionMode,
     steps: state.steps,
     messages: state.messages,
-    timings: state.timings.map((item) => item ?? null)
+    timings: Array.from(state.timings, (item) => item ?? null)
   }
-  const previous = saveQueues.get(args.sessionId) ?? Promise.resolve()
-  const next = previous
-    .then(() => api.saveSession(payload))
-    .then((saved) => {
-      if (saved?.title && !args.store.getState().title) {
-        args.store.setState({ title: saved.title, titleSource: saved.titleSource })
-      }
-      emitHarnessSessionsChanged()
-    })
-    .catch((error) => {
-      console.warn('[harness] failed to persist session', error)
-    })
-  saveQueues.set(args.sessionId, next)
-  void next.finally(() => {
-    if (saveQueues.get(args.sessionId) === next) {
-      saveQueues.delete(args.sessionId)
-    }
-  })
 }
 
 export async function hydrateHarnessSession(sessionId: string, store: SessionStore): Promise<void> {
@@ -148,6 +130,7 @@ export async function hydrateHarnessSession(sessionId: string, store: SessionSto
       }
     }
     store.setState({
+      historyRevision: saved.historyRevision,
       title: saved.title,
       titleSource: saved.titleSource,
       steps,
@@ -163,7 +146,7 @@ export async function hydrateHarnessSession(sessionId: string, store: SessionSto
       syncOpenHarnessTabTitles(sessionId, saved.title)
     }
   } catch (error) {
-    store.setState({ hydrationFailed: true })
+    store.setState({ hydrationFailed: true, error: String(error) })
     console.warn('[harness] failed to load session', error)
   } finally {
     store.setState({ hydrated: true, hydrating: false })
@@ -183,6 +166,10 @@ export function summarizeFirstMessageTitle(args: {
   if (!api?.complete) {
     return
   }
+  const {
+    historyRevision,
+    messages: [first]
+  } = args.store.getState()
   const prompt = [
     '请把下面用户的第一条消息总结为一个简短的会话标题。',
     '要求：只输出标题本身，不要引号、句号或解释；中文不超过 18 字，英文不超过 8 个单词。',
@@ -196,13 +183,18 @@ export function summarizeFirstMessageTitle(args: {
       modelId: args.model.id,
       revision: args.revision,
       localWorkspace: args.localWorkspace,
-      finishWithResults: true,
+      summarizeTitle: true,
       thinking: 'nothink',
       messages: [{ role: 'user', content: prompt }]
     })
     .then(async (reply) => {
       const current = args.store.getState()
-      if (current.titleSource && current.titleSource !== 'auto') {
+      if (
+        current.messages[0] !== first ||
+        current.historyRevision !== historyRevision ||
+        current.rewinding ||
+        (current.titleSource && current.titleSource !== 'auto')
+      ) {
         return
       }
       const candidate = normalizeHarnessSessionTitle(reply.content?.split('\n')[0] ?? '')
@@ -217,4 +209,22 @@ export function summarizeFirstMessageTitle(args: {
       })
     })
     .catch(() => {})
+}
+
+export async function recoverHarnessTurn(sessionId: string, store: SessionStore, error: unknown) {
+  const saved = await window.api.harness.loadSession(sessionId).catch(() => null)
+  if (!saved) {
+    store.setState({
+      hydrationFailed: true,
+      error: `Could not verify Finch history. Reopen the session before continuing. ${errorMessage(error)}`
+    })
+    return false
+  }
+  store.setState({
+    historyRevision: saved.historyRevision,
+    messages: saved.messages,
+    steps: saved.steps ?? [],
+    timings: saved.timings?.map((timing) => timing ?? undefined) ?? []
+  })
+  return true
 }

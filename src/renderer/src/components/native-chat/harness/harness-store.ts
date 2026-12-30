@@ -31,13 +31,14 @@ type Session = {
   hydrationFailed?: boolean
   hydrating?: boolean
   hydrated?: boolean
-  returnedPrompt?: string
+  historyRevision?: string
   epoch: number
   messages: HarnessMessage[]
   snapshot?: HarnessSnapshot
   timings: NativeChatMessage['responseTiming'][]
   partial: string
   error: string
+  turnStartedAt?: number
   running?: AbortController
   activeTool?: string
   approval?: { description: string; answer: (accepted: boolean) => void }

@@ -1,6 +1,8 @@
+import type { FinchEvent, FinchToolResult, FinchTurn } from './finch-turn'
 import type { AgentSessionRequestSnapshot } from './agent-session/conversation-context/agent-session-context-usage'
 import type {
-  HarnessSessionSaveInput,
+  HarnessPermissionMode,
+  HarnessRewind,
   HarnessSessionSummary,
   HarnessStoredSession,
   HarnessTitleSource
@@ -118,7 +120,12 @@ export type HarnessModel = HarnessCapabilities & {
   tools?: HarnessTool[]
 }
 
-export type HarnessConfig = { revision: string; models: HarnessModel[]; tools: SessionTool[] }
+export type HarnessConfig = {
+  defaultPermission?: HarnessPermissionMode
+  revision: string
+  models: HarnessModel[]
+  tools: SessionTool[]
+}
 export type HarnessGateway = { baseUrl: string; apiKey?: string; keySourceId?: string }
 export type HarnessCatalog =
   | { models: string[]; capabilities: Record<string, HarnessCapabilities> }
@@ -143,6 +150,16 @@ export function harnessBaseUrl(input: string): string | undefined {
   return url.origin + path
 }
 
+export function endpoint(baseUrl: string): string {
+  const base = harnessBaseUrl(baseUrl)
+  if (!base) {
+    throw new Error('Enter an HTTP(S) base URL without credentials, query or fragment')
+  }
+  return `${base}/chat/completions`
+}
+
+export type HarnessProvider = Omit<HarnessModel, 'hasKey'> & { apiKey?: string }
+
 export type HarnessInput = Omit<HarnessConfig, 'models'> & {
   models: (HarnessModel & HarnessGateway)[]
 }
@@ -161,7 +178,7 @@ export type HarnessSnapshot = AgentSessionRequestSnapshot & {
 }
 export type HarnessCompletion = HarnessReply & { snapshot: HarnessSnapshot }
 export type HarnessMessage =
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string; images?: string[] }
   | HarnessReply
   | { role: 'tool'; tool_call_id: string; content: string }
 
@@ -183,6 +200,7 @@ export type HarnessRequest = {
   requestId: string
   thinking?: ThinkingMode
   finishWithResults?: boolean
+  summarizeTitle?: boolean
   revision: string
   modelId: string
   workspace: string
@@ -198,6 +216,9 @@ export type HarnessApi = {
   load: () => Promise<HarnessConfig>
   listModels: (gateway: HarnessGateway & { revision: string }) => Promise<HarnessCatalog>
   save: (input: HarnessInput) => Promise<HarnessConfig>
+  runTurn: (request: FinchTurn) => Promise<string>
+  onTurn: (listener: (requestId: string, event: FinchEvent) => void) => () => void
+  toolResult: (requestId: string, sequence: number, result: FinchToolResult) => Promise<void>
   complete: (request: HarnessRequest) => Promise<HarnessCompletion>
   shell: (
     request: Pick<HarnessRequest, 'modelId' | 'revision' | 'requestId' | 'workspace'> & {
@@ -209,11 +230,13 @@ export type HarnessApi = {
   onText: (listener: (requestId: string, text: string, phase?: HarnessPhase) => void) => () => void
   listSessions: (scopePaths?: readonly string[]) => Promise<HarnessSessionSummary[]>
   loadSession: (sessionId: string) => Promise<HarnessStoredSession | null>
-  saveSession: (input: HarnessSessionSaveInput) => Promise<HarnessSessionSummary | null>
+  beginRewind: (input: HarnessRewind) => Promise<{ token: string; paths: string[] }>
+  finishRewind: (token: string, commit: boolean) => Promise<HarnessSessionSummary | null>
   renameSession: (
     sessionId: string,
     title: string,
-    source?: HarnessTitleSource
+    source?: HarnessTitleSource,
+    historyRevision?: string
   ) => Promise<HarnessSessionSummary | null>
-  deleteSession: (sessionId: string) => Promise<boolean>
+  deleteSession: (sessionId: string, historyRevision: string) => Promise<boolean>
 }

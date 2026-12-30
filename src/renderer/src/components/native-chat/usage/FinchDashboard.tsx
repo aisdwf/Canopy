@@ -1,4 +1,4 @@
-import { useNow } from '@/lib/window-activity/use-now'
+import { FinchLivePhase } from '../harness/FinchLivePhase'
 import { getIntlLocale } from '@/i18n/i18n'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -21,17 +21,6 @@ import { Timeline } from './FinchTimeline'
 import { Events, ToolActivity } from './FinchActivity'
 import { useFinchLabels } from './finch-labels'
 import { summarizeSteps, addedEntries, duration, speed, cacheRate } from './finch-metrics'
-
-function Live({ live }: { live: LivePhase }) {
-  const l = useFinchLabels()
-  const now = useNow(500) - performance.timeOrigin
-  return (
-    <div role="status" className="flex items-center gap-2 text-xs">
-      <span className="size-2 rounded-full bg-status-success" />
-      {l[live.phase]} {live.tool} · {duration(Math.max(0, now - live.startedAt))}
-    </div>
-  )
-}
 
 type Data = { steps: HarnessStep[]; messages: HarnessMessage[] }
 function RequestBrowser({
@@ -237,7 +226,7 @@ export function FinchDashboard({
               <div className="truncate text-muted-foreground">{messages[0]?.content}</div>
             )}
           </div>
-          {live && <Live live={live} />}
+          {live && <FinchLivePhase live={live} />}
           {action}
         </div>
         {total && selected && step ? (

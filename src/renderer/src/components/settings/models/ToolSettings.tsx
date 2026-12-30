@@ -9,6 +9,13 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { harnessTools, workflowTools, type SessionTool } from '../../../../../shared/harness'
+import { NativeChatPermissionModePicker } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
+import {
+  HARNESS_PERMISSION_MODES,
+  type HarnessPermissionMode
+} from '../../../../../shared/harness-history'
+import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useHarnessConfig } from './use-harness-config'
 
@@ -19,6 +26,7 @@ export function ToolSettings(): React.JSX.Element {
   const svnPath = svnPathDraft ?? savedSvnPath
   const { saved, setSaved, error, setError } = useHarnessConfig()
   const [draft, setDraft] = useState<SessionTool[]>()
+  const [permission, setPermission] = useState<HarnessPermissionMode>()
   const [saving, setSaving] = useState(false)
   const tools = draft ?? saved?.tools ?? []
   const legacy = saved?.models.filter((model) => model.tools)
@@ -29,8 +37,19 @@ export function ToolSettings(): React.JSX.Element {
     setSaving(true)
     setError('')
     try {
-      const models = saved.models.map(({ tools: _previous, ...model }) => model)
-      setSaved(await window.api.harness.save({ ...saved, models, tools }))
+      const models =
+        draft || !permission
+          ? saved.models.map(({ tools: _previous, ...model }) => model)
+          : saved.models
+      setSaved(
+        await window.api.harness.save({
+          ...saved,
+          models,
+          tools,
+          defaultPermission: permission ?? saved.defaultPermission
+        })
+      )
+      setPermission(undefined)
       setDraft(undefined)
       toast.success(t('myHarness.toolsSaved', 'Tool settings saved'))
     } catch (reason) {
@@ -63,6 +82,25 @@ export function ToolSettings(): React.JSX.Element {
               'Use the permissions menu in each chat to choose which actions require approval. The selected model receives tool results and, when read is enabled, project instructions from AGENTS.md or AGENT.md.'
             )}
           >
+            <SettingsRow
+              label={t('settings.chat.permissionsTitle', 'Permissions for new chats')}
+              control={
+                <NativeChatPermissionModePicker
+                  agent="harness"
+                  appearance="form"
+                  disabled={saving}
+                  modes={HARNESS_PERMISSION_MODES.filter(
+                    (mode) => allowedAgentPermission(mode) === mode
+                  )}
+                  current={allowedAgentPermission(permission ?? saved.defaultPermission ?? 'ask')}
+                  onSelect={(mode) => {
+                    if (mode !== 'accept-edits') {
+                      setPermission(mode)
+                    }
+                  }}
+                />
+              }
+            />
             <div className="flex flex-wrap gap-4 py-4">{harnessTools.map(toggle)}</div>
           </SettingsGroup>
           <SettingsGroup
@@ -141,7 +179,7 @@ export function ToolSettings(): React.JSX.Element {
           >
             <div className="flex flex-wrap gap-4 py-4">{workflowTools.map(toggle)}</div>
           </SettingsGroup>
-          {!!legacy?.length && (
+          {(draft || !permission) && !!legacy?.length && (
             <p className="text-settings-detail text-muted-foreground wrap-anywhere">
               {t(
                 'myHarness.legacyTools',
@@ -150,13 +188,22 @@ export function ToolSettings(): React.JSX.Element {
               )}
             </p>
           )}
-          {(draft || !!legacy?.length) && (
+          {(draft || permission || !!legacy?.length) && (
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={() => void save()}>
-                {t('myHarness.saveTools', 'Apply to all models')}
+                {!draft && permission
+                  ? t('myHarness.save', 'Save')
+                  : t('myHarness.saveTools', 'Apply to all models')}
               </Button>
-              {draft && (
-                <Button size="sm" variant="ghost" onClick={() => setDraft(undefined)}>
+              {(draft || permission) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setDraft(undefined)
+                    setPermission(undefined)
+                  }}
+                >
                   {t('myHarness.cancel', 'Cancel')}
                 </Button>
               )}

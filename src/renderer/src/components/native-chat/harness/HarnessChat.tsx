@@ -20,7 +20,6 @@ import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatEmptyState } from '../host-access/NativeChatEmptyState'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import { useNativeChatRevealLatest } from '../messages/actions/use-native-chat-reveal-latest'
-import { returnMessageToComposer } from '../session/structured/delivery/structured-agent-session-message-hand-back'
 import { NativeChatRewindContext } from '../messages/actions/native-chat-rewind-context'
 import {
   createNativeChatRewindDialogController,
@@ -39,7 +38,10 @@ import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { createHarnessSession, sendTurn } from './harness-session'
 import { hydrateHarnessSession } from './harness-session-persistence'
 import { useHarnessRewind } from './use-harness-rewind'
-import { harnessTranscript, harnessOptions } from './harness-native-chat'
+import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { readHarnessImages } from './harness-images'
+import { FinchLivePhase } from './FinchLivePhase'
+import { harnessTranscript, harnessOptions, harnessSettledTurns } from './harness-native-chat'
 
 export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Element {
   const { tabId, sessionId, isVisible, isFocusedGroup, target, agent } = props
@@ -66,6 +68,9 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     messages,
     snapshot,
     timings,
+    live,
+    turnStartedAt,
+    hydrationFailed,
     partial,
     running,
     approval,
@@ -73,7 +78,6 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     error,
     rewinding,
     hydrating,
-    returnedPrompt,
     epoch
   } = useStore(store)
   const settingsOpen = useAppStoreKey('activeView') === 'settings'
@@ -120,26 +124,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     root,
     workspace,
     tabExecutionHostId,
-    model
+    revealLatest
   })
-  useLayoutEffect(() => {
-    if (
-      returnedPrompt &&
-      isVisible &&
-      !rewinding &&
-      composerRef.current?.acceptsText() &&
-      store.getState().returnedPrompt === returnedPrompt
-    ) {
-      returnMessageToComposer(chatPaneKey(sessionId), `rewound-${epoch}`, [
-        { type: 'text', text: returnedPrompt }
-      ])
-      if (isFocusedGroup) {
-        composerRef.current.focus({ caretAtEnd: true })
-      }
-      store.setState({ returnedPrompt: undefined })
-      revealLatest()
-    }
-  }, [returnedPrompt, isVisible, isFocusedGroup, rewinding, store, revealLatest, sessionId, epoch])
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const surface = useNativeChatSurface({
     tabId,
@@ -156,6 +142,10 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
   const session = useMemo(
     () => harnessTranscript(sessionId, messages, partial, working, timings),
     [sessionId, messages, partial, working, timings]
+  )
+  const settledTurns = useMemo(
+    () => harnessSettledTurns(sessionId, messages, timings),
+    [sessionId, messages, timings]
   )
   const request = model?.id === modelId ? snapshot : undefined
   const windowTokens = model?.contextWindow ?? request?.windowTokens
@@ -180,10 +170,23 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         store,
         working || Boolean(rewinding),
         modelId === model?.id ? thinking : undefined,
-        modelId === model?.id ? permissionMode : 'ask',
+        modelId || messages.length
+          ? permissionMode
+          : allowedAgentPermission(config?.defaultPermission ?? 'ask'),
         t
       ),
-    [config, model, store, working, rewinding, modelId, thinking, permissionMode, t]
+    [
+      config,
+      model,
+      store,
+      working,
+      rewinding,
+      modelId,
+      thinking,
+      permissionMode,
+      messages.length,
+      t
+    ]
   )
   const transport: NativeChatStructuredComposerTransport = {
     ...options,
@@ -200,28 +203,41 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         ? t('myHarness.workspace', 'Select a workspace')
         : undefined,
     sendOut: working || Boolean(rewinding) || Boolean(hydrating),
-    acceptsImages: false,
+    acceptsImages: true,
     sessionCommands: [],
     conversationCommands: [],
     capturePresentation: () => () => Boolean(composerRef.current),
     dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
     onError: (message) => store.setState({ error: message ?? '' }),
     onSubmitted: revealLatest,
-    send(text, attachments) {
+    async send(text, attachments, request) {
       if (
         !workspace ||
         !root ||
         !tab ||
         !model ||
         !config ||
-        !text.trim() ||
-        attachments.length ||
+        (!text.trim() && !attachments.length) ||
+        hydrationFailed ||
         store.getState().running ||
         store.getState().rewinding ||
         store.getState().hydrating
       ) {
         return false
       }
+      const before = store.getState()
+      const images = attachments.length
+        ? await readHarnessImages(attachments, sessionId, target)
+        : undefined
+      if (
+        !composerRef.current ||
+        store.getState().running ||
+        store.getState().rewinding ||
+        before.messages !== store.getState().messages
+      ) {
+        return false
+      }
+      const admission = Promise.withResolvers<boolean>()
       const turn = sendTurn(
         sessionId,
         store,
@@ -230,11 +246,18 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         text,
         config,
         repos,
-        tabExecutionHostId
+        tabExecutionHostId,
+        { images, accepted: () => admission.resolve(true) }
       )
       const release = onNativeChatViewTabRelease(tab, () => store.getState().running?.abort())
-      void turn.finally(release)
-      return true
+      void turn.then(() => admission.resolve(false), admission.reject).finally(release)
+      const accepted = await admission.promise
+      if (accepted) {
+        request?.onSettled?.('recorded')
+      } else if (store.getState().error) {
+        throw new Error(store.getState().error)
+      }
+      return accepted
     }
   }
   const openContext = useMemo(
@@ -263,7 +286,9 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
               ref={messageListRef}
               session={session}
               isVisible={isVisible}
-              isWorking={working && !approval}
+              isWorking={working}
+              settledTurns={settledTurns}
+              workingStartedAt={turnStartedAt}
               expandSignal={false}
             />
           </NativeChatRewindContext.Provider>
@@ -276,6 +301,11 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         )}
       </NativeChatDockTranscript>
       <NativeChatDock active={isVisible}>
+        {live && !approval && live.phase !== 'text' && isVisible && (
+          <div className="px-4 py-1 text-chat-foreground-faint">
+            <FinchLivePhase live={live} />
+          </div>
+        )}
         {approval && (
           <NativeChatApprovalCard
             approval={{

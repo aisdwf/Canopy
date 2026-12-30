@@ -14,7 +14,13 @@ export function messageEntries(messages: readonly HarnessMessage[]): ContextEntr
       })
       continue
     }
-    if (message.content) {
+    if (message.role === 'user' && message.images?.length) {
+      entries.push({
+        kind: 'user',
+        text: message.content,
+        label: `Images: ${message.images.length}`
+      })
+    } else if (message.content) {
       entries.push({ kind: message.role, text: message.content })
     }
     if (message.role === 'assistant') {

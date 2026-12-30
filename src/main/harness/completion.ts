@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { lazyZodSchema, unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   availableHarnessTools,
-  resolveThinking,
+  endpoint,
+  type HarnessProvider as Provider,
   type HarnessCall,
   type HarnessPhase,
   type HarnessRequest,
@@ -13,8 +14,14 @@ import {
 } from '../../shared/harness'
 import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { toolSchemas } from '../../shared/harness-tools'
-import { endpoint, type Provider } from './config'
-import { harnessSystemEntries, harnessTurnMessages, requestEntries } from './system-prompt'
+
+import {
+  harnessSystemEntries,
+  harnessTurnMessages,
+  requestEntries,
+  thinkingParameters,
+  providerMessage
+} from './system-prompt'
 
 function definition(name: SessionTool, project: boolean) {
   const schema = unwrapLazyZodSchema(toolSchemas[name])
@@ -227,29 +234,6 @@ export async function parseCompletion(
   }
 }
 
-function thinkingParameters(request: HarnessRequest, model: Provider) {
-  const mode = resolveThinking(model, request.thinking)
-  if (mode === 'default') {
-    return {}
-  }
-  if (mode.startsWith('effort:')) {
-    return { reasoning_effort: mode.slice(7) }
-  }
-  const enabled = mode === 'think'
-  switch (model.thinkingFormat) {
-    case 'parameter':
-      return { enable_thinking: enabled }
-    case 'think':
-      return { think: enabled }
-    case 'effort':
-    case 'command':
-      return {}
-    case 'template':
-    case undefined:
-      return { chat_template_kwargs: { enable_thinking: enabled } }
-  }
-}
-
 export async function complete(
   request: HarnessRequest,
   model: Provider,
@@ -258,9 +242,10 @@ export async function complete(
   onText: (part: string, phase?: HarnessPhase) => void
 ): Promise<HarnessCompletion> {
   const available = availableHarnessTools(model, configuredTools, request)
-  const tools = request.finishWithResults
-    ? []
-    : available.map((name) => definition(name, available.includes('project')))
+  const tools =
+    request.finishWithResults || request.summarizeTitle
+      ? []
+      : available.map((name) => definition(name, available.includes('project')))
   const system = harnessSystemEntries(model, request, available)
   const content = system.map((entry) => entry.text).join('\n\n')
   const messages = harnessTurnMessages(request, model)
@@ -270,7 +255,7 @@ export async function complete(
     temperature: model.temperature,
     max_tokens: model.maxTokens,
     ...thinkingParameters(request, model),
-    messages: [{ role: 'system', content }, ...messages],
+    messages: [{ role: 'system', content }, ...messages.map(providerMessage)],
     ...(tools.length ? { tools } : {})
   }
   const send = (includeUsage: boolean) =>

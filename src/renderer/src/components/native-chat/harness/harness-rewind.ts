@@ -13,12 +13,7 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { checkedPath } from './harness-workspace'
 
-export type HarnessEdit = {
-  path: string
-  filePath: string
-  signature: string
-  undo: { index: number; oldText: string; insertedLength: number } | null
-}
+import type { HarnessEdit } from '../../../../../shared/finch-workspace'
 
 export type HarnessChange = HarnessEdit & {
   turn: number
@@ -63,6 +58,11 @@ function checkOwner(saved: RuntimeFileOperationArgs, current: RuntimeFileOperati
     saved.worktreeId !== current.worktreeId ||
     saved.worktreePath !== current.worktreePath ||
     saved.connectionId !== current.connectionId ||
+    saved.expectedEnvironmentPairingRevision !== current.expectedEnvironmentPairingRevision ||
+    saved.expectedExecutionHostId !== current.expectedExecutionHostId ||
+    saved.expectedSshTargetId !== current.expectedSshTargetId ||
+    saved.expectedSshConnectionGeneration !== current.expectedSshConnectionGeneration ||
+    saved.expectedExternalSshTargetId !== current.expectedExternalSshTargetId ||
     saved.target.kind !== current.target.kind ||
     (saved.target.kind === 'environment' &&
       current.target.kind === 'environment' &&
@@ -107,11 +107,12 @@ async function replace(
   }
 }
 
-export async function restoreHarnessChanges(
+export async function restoreHarnessChanges<T>(
   changes: readonly HarnessChange[],
-  owner: RuntimeFileOperationArgs,
-  resolveTarget: (target: string) => RuntimeFileOperationArgs
-): Promise<string> {
+  owner: () => RuntimeFileOperationArgs,
+  resolveTarget: (target: string) => RuntimeFileOperationArgs,
+  commit: () => Promise<T>
+): Promise<{ result: T; warning: string }> {
   function fileContext(files: RuntimeFileOperationArgs) {
     const root = files.worktreePath
     if (!root) {
@@ -122,7 +123,7 @@ export async function restoreHarnessChanges(
   const plan = new Map<string, Restore>()
   // Validate every intermediate state, including user edits between two Finch edits.
   for (const change of changes.toReversed()) {
-    const currentOwner = () => (change.target ? resolveTarget(change.target) : owner)
+    const currentOwner = () => (change.target ? resolveTarget(change.target) : owner())
     const files = currentOwner()
     const verify = () => checkOwner(change.files, currentOwner())
     verify()
@@ -154,6 +155,7 @@ export async function restoreHarnessChanges(
     relative: string
     content: string
   }[] = []
+  let result: T
   try {
     for (const { files, verify, path, filePath, current, previous } of plan.values()) {
       verify()
@@ -165,6 +167,7 @@ export async function restoreHarnessChanges(
         rollback.push({
           path,
           run: async () => {
+            verify()
             await checkedPath(context, path)
             await replace(files, filePath, previous, current)
           }
@@ -178,6 +181,8 @@ export async function restoreHarnessChanges(
         rollback.push({
           path: backup,
           run: async () => {
+            verify()
+            checkDraft(filePath)
             await checkedPath(context, path, true)
             await renameRuntimePath(files, backup, filePath)
           }
@@ -189,6 +194,7 @@ export async function restoreHarnessChanges(
         staged.push({ files, backup, relative, content: current })
       }
     }
+    result = await commit()
   } catch (error) {
     const failed: string[] = []
     for (const step of rollback.toReversed()) {
@@ -222,9 +228,10 @@ export async function restoreHarnessChanges(
       remaining.push(backup)
     }
   }
-  return remaining.length
+  const warning = remaining.length
     ? translate('myHarness.backupLeft', 'Rewound. Temporary backups remain at {{paths}}', {
         paths: remaining.join(', ')
       })
     : ''
+  return { result, warning }
 }

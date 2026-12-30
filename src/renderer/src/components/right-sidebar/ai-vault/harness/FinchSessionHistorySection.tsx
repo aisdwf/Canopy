@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronRight, MessageSquare, Pencil, Play, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -8,16 +9,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import { workflowHost } from '@/lib/workspace/task-workflow'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { deriveAiVaultWorkspaceScopePaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
 import { AGENT_NAME } from '../../../../../../shared/app-lifecycle/identity/app-identity'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   parseExecutionHostId,
-  type ExecutionHostId,
   type ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
@@ -28,8 +28,6 @@ import {
   type HarnessSessionSummary
 } from '../../../../../../shared/harness-history'
 import { syncOpenHarnessTabTitles } from '@/components/native-chat/harness/harness-session-persistence'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { SessionTime } from '../session-list/ai-vault-session-time'
 
 function matchesScope(
@@ -51,41 +49,31 @@ function matchesScope(
 
 function matchesQuery(session: HarnessSessionSummary, rawQuery: string): boolean {
   const needle = rawQuery.trim().toLowerCase()
-  if (!needle) {
-    return true
-  }
-  if (session.title.toLowerCase().includes(needle)) {
-    return true
-  }
-  if (session.branch?.toLowerCase().includes(needle)) {
-    return true
-  }
-  if (session.modelName?.toLowerCase().includes(needle)) {
-    return true
-  }
-  return session.previewMessages.some((message) => message.text.toLowerCase().includes(needle))
+  return (
+    !needle ||
+    [session.title, session.branch, session.modelName].some((value) =>
+      value?.toLowerCase().includes(needle)
+    ) ||
+    session.previewMessages.some((message) => message.text.toLowerCase().includes(needle))
+  )
 }
 
-function resolveTargetWorkspace(
-  session: HarnessSessionSummary,
-  activeWorktreeId: string | null,
-  worktrees: readonly Worktree[],
-  folderWorkspaceIds: ReadonlySet<string>
-): { worktreeId: string; executionHostId: ExecutionHostId } | null {
-  const state = useAppStore.getState()
-  const key = parseWorkspaceKey(session.worktreeId)
-  const recordedExists =
-    key?.type === 'folder'
-      ? folderWorkspaceIds.has(key.folderWorkspaceId)
-      : worktrees.some((item) => item.id === session.worktreeId)
-  const worktreeId = recordedExists ? session.worktreeId : activeWorktreeId
-  if (!worktreeId) {
+function resolveTargetWorkspace(session: HarnessSessionSummary) {
+  const executionHostId = parseExecutionHostId(session.executionHostId)?.id
+  if (!executionHostId) {
     return null
   }
-  const parsed = parseExecutionHostId(session.executionHostId)?.id
-  const executionHostId =
-    (recordedExists && parsed) || getKnownExecutionHostIdForWorktree(state, worktreeId) || 'local'
-  return { worktreeId, executionHostId }
+  const row = useAppStore.getState().getKnownWorktreeById(session.worktreeId, executionHostId)
+  const root = workspaceFileRoot(row)
+  if (
+    !row ||
+    workflowHost(row) !== executionHostId ||
+    !root ||
+    normalizeRuntimePathForComparison(root) !== normalizeRuntimePathForComparison(session.workspace)
+  ) {
+    return null
+  }
+  return { worktreeId: row.id, executionHostId }
 }
 
 function closeOpenHarnessTabs(sessionId: string): void {
@@ -124,11 +112,6 @@ export function FinchSessionHistorySection({
   const activeWorktreePaths = useMemo(
     () => deriveAiVaultWorkspaceScopePaths(activeWorktree, allWorktrees),
     [activeWorktree, allWorktrees]
-  )
-  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
-  const folderWorkspaceIds = useMemo(
-    () => new Set(folderWorkspaces.map((item) => item.id)),
-    [folderWorkspaces]
   )
   const [sessions, setSessions] = useState<HarnessSessionSummary[]>([])
   const [collapsed, setCollapsed] = useState(false)
@@ -177,12 +160,7 @@ export function FinchSessionHistorySection({
   }
 
   const openSession = (session: HarnessSessionSummary): void => {
-    const target = resolveTargetWorkspace(
-      session,
-      activeWorktreeId,
-      allWorktrees,
-      folderWorkspaceIds
-    )
+    const target = resolveTargetWorkspace(session)
     if (!target) {
       toast.error(
         t(
@@ -219,7 +197,15 @@ export function FinchSessionHistorySection({
       return
     }
     try {
-      await api.renameSession(session.sessionId, next, 'user')
+      const updated = await api.renameSession(
+        session.sessionId,
+        next,
+        'user',
+        session.historyRevision
+      )
+      if (!updated) {
+        throw new Error('Session changed')
+      }
       syncOpenHarnessTabTitles(session.sessionId, next)
       window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
     } catch {
@@ -246,7 +232,7 @@ export function FinchSessionHistorySection({
       return
     }
     try {
-      await api.deleteSession(session.sessionId)
+      await api.deleteSession(session.sessionId, session.historyRevision)
       closeOpenHarnessTabs(session.sessionId)
       window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
       toast.success(
@@ -283,7 +269,7 @@ export function FinchSessionHistorySection({
         />
       </button>
       {!collapsed && (
-        <div className="max-h-60 overflow-y-auto">
+        <div className="scrollbar-sleek max-h-60 overflow-y-auto">
           {filtered.map((session) => {
             const latest = session.previewMessages.at(-1)
             return (
@@ -302,7 +288,7 @@ export function FinchSessionHistorySection({
               >
                 <div className="flex min-w-0 items-center gap-1">
                   {editingSessionId === session.sessionId ? (
-                    <input
+                    <ImeInput
                       type="text"
                       autoFocus
                       value={editingTitle}

@@ -1,4 +1,5 @@
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
+import { HARNESS_PERMISSION_MODES } from '../../shared/harness-history'
 import { randomUUID } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
@@ -10,7 +11,7 @@ import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
-  harnessBaseUrl,
+  endpoint,
   harnessProfiles,
   harnessTools,
   thinkingFormats,
@@ -32,6 +33,7 @@ const store = createEncryptedApiKeyFileStore({
 const schema = lazyZodSchema(() =>
   z.object({
     revision: z.string(),
+    defaultPermission: z.enum(HARNESS_PERMISSION_MODES).optional(),
     tools: z.array(z.enum(sessionTools)).optional(),
     models: z.array(
       z.object({
@@ -54,7 +56,6 @@ const schema = lazyZodSchema(() =>
   })
 )
 type Stored = z.infer<typeof schema>
-export type Provider = Stored['models'][number]
 
 export function withToolSettings(config: Stored): Stored & Pick<HarnessConfig, 'tools'> {
   if (config.tools) {
@@ -73,14 +74,6 @@ export function withToolSettings(config: Stored): Stored & Pick<HarnessConfig, '
     return tools.every((name) => common.includes(name)) ? model : { ...model, tools }
   })
   return { ...config, models, tools: [...common, 'svn', ...workflowTools] }
-}
-
-export function endpoint(baseUrl: string): string {
-  const base = harnessBaseUrl(baseUrl)
-  if (!base) {
-    throw new Error('Enter an HTTP(S) base URL without credentials, query or fragment')
-  }
-  return `${base}/chat/completions`
 }
 
 export function savedGatewayKey(config: Stored, id: string, baseUrl: string): string {

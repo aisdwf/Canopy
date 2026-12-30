@@ -44,6 +44,7 @@ describe('harness session history', () => {
 
     const updated = await saveHarnessSession(
       {
+        historyRevision: first?.historyRevision,
         sessionId: SESSION_ID,
         workspace: '/repo/worktree-a',
         worktreeId: 'wt-a',
@@ -87,6 +88,7 @@ describe('harness session history', () => {
 
     const rewound = await saveHarnessSession(
       {
+        historyRevision: loaded?.historyRevision,
         sessionId: SESSION_ID,
         workspace: '/repo/worktree-a',
         worktreeId: 'wt-a',
@@ -101,6 +103,68 @@ describe('harness session history', () => {
 
     expect(await deleteHarnessSession(OTHER_ID, root)).toBe(true)
     expect(await deleteHarnessSession(OTHER_ID, root)).toBe(false)
+  })
+
+  it('rejects a foreign or stale rewind, including an empty rewind racing a checkpoint', async () => {
+    const root = await makeRoot()
+    const input = {
+      sessionId: SESSION_ID,
+      workspace: '/demo',
+      worktreeId: 'one',
+      executionHostId: 'local',
+      permissionMode: 'ask' as const,
+      messages: [{ role: 'user' as const, content: 'original' }]
+    }
+    const saved = await saveHarnessSession(input, root)
+    const rewind = { ...input, historyRevision: saved?.historyRevision, messages: [] }
+    await expect(saveHarnessSession({ ...rewind, worktreeId: 'two' }, root)).rejects.toThrow(
+      /changed/
+    )
+    const [write, stale] = await Promise.allSettled([
+      saveHarnessSession({ ...rewind, messages: [{ role: 'user', content: 'newer' }] }, root),
+      saveHarnessSession(rewind, root)
+    ])
+    expect(write.status).toBe('fulfilled')
+    expect(stale.status).toBe('rejected')
+    expect((await loadHarnessSession(SESSION_ID, root))?.messages).toEqual([
+      { role: 'user', content: 'newer' }
+    ])
+    await deleteHarnessSession(SESSION_ID, root)
+    await expect(
+      saveHarnessSession({ ...input, historyRevision: saved?.historyRevision }, root)
+    ).rejects.toThrow(/changed/)
+  })
+
+  it('preserves completed results and closes only unfinished calls after interruption', async () => {
+    const root = await makeRoot()
+    await saveHarnessSession(
+      {
+        sessionId: SESSION_ID,
+        workspace: '/demo',
+        worktreeId: 'one',
+        executionHostId: 'local',
+        permissionMode: 'ask',
+        messages: [
+          { role: 'user', content: 'create files' },
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: ['a', 'b'].map((id) => ({
+              id,
+              type: 'function' as const,
+              function: { name: 'write', arguments: '{}' }
+            }))
+          },
+          { role: 'tool', tool_call_id: 'a', content: 'saved' }
+        ]
+      },
+      root
+    )
+    const recovered = await loadHarnessSession(SESSION_ID, root)
+    expect(recovered?.messages.slice(2)).toEqual([
+      { role: 'tool', tool_call_id: 'a', content: 'saved' },
+      { role: 'tool', tool_call_id: 'b', content: expect.stringMatching(/Interrupted/) }
+    ])
   })
 
   it('strips unexpected sensitive fields and rejects invalid session IDs', async () => {

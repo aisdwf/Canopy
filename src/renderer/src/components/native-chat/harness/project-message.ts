@@ -79,6 +79,7 @@ export async function projectMessage(
       !(await call.approve(
         [
           action === 'dispatch' ? '派发 Finch 任务' : '发送至 Finch 会话',
+          '本次授权仅限发送消息。子任务权限不超过父会话和子会话各自的有效权限，SVN 写入须单独审批。',
           row.path,
           sessionId,
           message
@@ -158,6 +159,7 @@ export async function projectMessage(
     throw new Error('请选择 Finch 模型')
   }
   const prompt = `[父会话 ${call.sessionId} 委派，完成后直接回复结果]\n${message}`
+  const admission = Promise.withResolvers<boolean>()
   const turn = call.sendTurn(
     sessionId,
     store,
@@ -166,9 +168,20 @@ export async function projectMessage(
     prompt,
     config,
     useAppStore.getState().repos,
-    host
+    host,
+    { parentPermission: call.permissionMode, accepted: () => admission.resolve(true) }
   )
-  const release = onNativeChatViewTabRelease(tab, () => store.getState().running?.abort())
-  void turn.catch((error) => store.setState({ error: String(error) })).finally(release)
+  const controller = store.getState().running
+  const abort = () => controller?.abort()
+  const release = onNativeChatViewTabRelease(tab, abort)
+  signal.addEventListener('abort', abort, { once: true })
+  void turn.then(() => admission.resolve(false), admission.reject).finally(release)
+  try {
+    if (!(await admission.promise)) {
+      throw new Error(store.getState().error || '子会话未接收消息')
+    }
+  } finally {
+    signal.removeEventListener('abort', abort)
+  }
   return JSON.stringify({ sessionId, target, status: 'sent' })
 }

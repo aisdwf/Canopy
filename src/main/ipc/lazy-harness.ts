@@ -6,12 +6,16 @@ export function registerHarness(): void {
       'harness:load',
       'harness:listModels',
       'harness:save',
+      'harness:runTurn',
+      'harness:toolResult',
+      'harness:renameSession',
       'harness:complete',
       'harness:shell',
       'harness:cancel',
       'harness:listSessions',
       'harness:loadSession',
-      'harness:saveSession',
+      'harness:beginRewind',
+      'harness:finishRewind',
       'harness:deleteSession'
     ],
     async (ipc) => {

@@ -8,7 +8,7 @@ import type { sendTurn } from './harness-session'
 import { projectScope, requireProjectTarget } from './project-scope'
 import { childSessions, projectMessage } from './project-message'
 
-export type ProjectCall = Pick<ToolContext, 'approve' | 'enabled' | 'signal'> & {
+export type ProjectCall = Pick<ToolContext, 'approve' | 'enabled' | 'signal' | 'permissionMode'> & {
   args: unknown
   worktree: Worktree
   sessionId: string
