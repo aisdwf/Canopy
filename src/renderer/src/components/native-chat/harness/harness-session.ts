@@ -123,6 +123,7 @@ export async function sendTurn(
     )
     const { workflow, localWorkspace } = context
     const lookups = usesQwen38(model) ? new Set<string>() : undefined
+    let issueImage: string | undefined
     let repeatedRounds = 0
     while (true) {
       signal.throwIfAborted()
@@ -144,8 +145,10 @@ export async function sendTurn(
         ...context,
         thinking: override,
         messages,
+        issueImage,
         finishWithResults
       })
+      issueImage = undefined
       signal.throwIfAborted()
       if (finishWithResults && reply.tool_calls?.length) {
         throw new Error('Model repeated lookups after tools were disabled')
@@ -239,6 +242,12 @@ export async function sendTurn(
                 worktree,
                 repos,
                 workflow,
+                config,
+                enabled,
+                vision: model.vision === true && !issueImage,
+                onImage: (image) => {
+                  issueImage = image
+                },
                 files,
                 signal,
                 approve
@@ -248,10 +257,10 @@ export async function sendTurn(
               const protectedPaths = protectedProjectPaths(worktree)
               return api.shell({ ...request, command, protectedPaths })
             },
-            approve: async (description) => {
+            approve: async (description, details) => {
               const wait = performance.now()
               update({ live: { phase: 'approval', tool, startedAt: wait } })
-              const accepted = await requestApproval(store, description)
+              const accepted = await requestApproval(store, description, details)
               run.approvalMs += performance.now() - wait
               if (!accepted) {
                 run.status = 'denied'

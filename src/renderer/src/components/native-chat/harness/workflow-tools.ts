@@ -1,3 +1,4 @@
+import { giteaWorkflow } from './gitea-workflow'
 import { appStoreActions } from '@/store/actions'
 import { workflowHost } from '@/lib/workspace/task-workflow'
 import { currentWorkflowContext, workflowRepositories } from './workflow-repositories'
@@ -18,14 +19,18 @@ import {
 } from '../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { WorkflowTool, HarnessWorkflow } from '../../../../../shared/harness'
+import type { WorkflowTool, HarnessWorkflow, HarnessConfig } from '../../../../../shared/harness'
 import { toolSchemas } from '../../../../../shared/harness-tools'
 import type { ToolContext } from './harness-tools'
 
-type WorkflowCall = Pick<ToolContext, 'files' | 'signal' | 'approve'> & {
+export type WorkflowCall = Pick<ToolContext, 'files' | 'signal' | 'approve'> & {
   worktree: Worktree
   repos: readonly Repo[]
   workflow?: HarnessWorkflow
+  config: HarnessConfig
+  enabled: ToolContext['enabled']
+  vision: boolean
+  onImage: (image: string) => void
   name: WorkflowTool
   args: unknown
 }
@@ -38,7 +43,8 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
     const current = currentWorkflowContext(worktree)
     if (
       !current?.tools.includes(name) ||
-      current.issue !== workflow?.issue ||
+      JSON.stringify(current.issues) !== JSON.stringify(workflow?.issues) ||
+      JSON.stringify(current.tools) !== JSON.stringify(workflow?.tools) ||
       JSON.stringify(current.repositories) !== JSON.stringify(workflow?.repositories)
     ) {
       throw new Error('工作流配置已变更，请重新读取任务')
@@ -68,22 +74,9 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
     }
     return stage
   }
-  if (name === 'get_issue' || name === 'update_issue') {
-    const { directory, ...changes } = toolSchemas[name].parse(args)
-    const issue = directory
-      ? current.repositories.find((item) => item.directory === directory)?.issue
-      : current.issue
-    if (!issue) {
-      throw new Error('请指定已挂载 Issue 并启用 Issue 工具的仓库目录')
-    }
-    if (
-      name === 'update_issue' &&
-      !(await approve(['更新 Issue', issue, JSON.stringify(changes)].join('\n')))
-    ) {
-      return declined
-    }
-    check()
-    return JSON.stringify(await window.api.giteaBoard.issue({ issue, ...changes }))
+  const gitea = await giteaWorkflow(call, current, check)
+  if (name !== 'prepare_pr') {
+    return gitea.execute(name, args)
   }
   const input = toolSchemas.prepare_pr.parse(args)
   const targets = workflowRepositories(worktree, repos).filter(
@@ -98,7 +91,7 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
   }
   const { row, repo, member, context: branches } = targets[0]
   const root = row.path
-  const issue = branches.issue
+  const issue = input.issue
   const head = normalizeHostedReviewHeadRef(row.branch)
   const base = normalizeHostedReviewBaseRef(branches[input.target])
   const remote = branches.remote
@@ -114,8 +107,8 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
     throw new Error('请使用本仓库的任务分支准备 PR')
   }
   const changeIssue = input.closeIssue || input.dependsOnIssue
-  if (changeIssue && !issue) {
-    throw new Error('请在目标仓库挂载 Issue 并启用 Issue 工具')
+  if (Boolean(changeIssue) !== Boolean(issue) || (input.pushOnly && changeIssue)) {
+    throw new Error('请明确指定 Issue 及关联或关闭动作')
   }
   const git = { ...call.files, worktreeId: row.id, worktreePath: root }
   const paths = new Set(input.files)
@@ -170,7 +163,7 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
       upstream: result.upstreamStatus?.upstreamName
     }
   }
-  const owner = { repoId: repo.id, repoOwnerExecutionHostId: host, worktreePath: root }
+
   const before = await inspect()
   if (
     before.entries.some((entry) => !paths.has(entry.path)) ||
@@ -182,6 +175,7 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
   if (before.upstream && before.upstream !== `${remote}/${head}`) {
     throw new Error(`上游与目标任务分支不一致：${before.upstream}`)
   }
+  const owner = { repoId: repo.id, repoOwnerExecutionHostId: host, worktreePath: root }
   const preview = await appStoreActions.getHostedReviewCreationEligibility({
     ...owner,
     repoPath: repo.path,
@@ -195,21 +189,26 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
   if (!preview.defaultBaseRef || normalizeHostedReviewBaseRef(preview.defaultBaseRef) !== base) {
     throw new Error(`无法确认目标分支 ${base}`)
   }
-  const description = [
-    `准备 PR · ${repo.displayName}`,
-    root,
-    preview.review?.url,
-    `${head} → ${base}`,
-    input.title,
-    input.body,
-    before.entries.length ? `提交 ${[...paths].join('、')}` : null,
-    `推送 ${remote}/${head}`,
-    input.dependsOnIssue ? `PR 依赖 ${issue}` : null,
-    input.closeIssue ? `关闭 ${issue}` : null
-  ]
-    .filter(Boolean)
-    .join('\n')
-  if (!(await approve(description))) {
+  const plan = await gitea.planPr(
+    {
+      repo: gitea.repoName(repo),
+      head,
+      base,
+      title: input.title,
+      body: input.body,
+      issue,
+      closeIssue: input.closeIssue,
+      dependsOnIssue: input.dependsOnIssue === true,
+      pushOnly: input.pushOnly
+    },
+    [
+      ['工作目录', root],
+      ...(before.entries.length ? [['提交文件', [...paths].join('、')] as [string, string]] : []),
+      ['推送', `${remote}/${head}`]
+    ],
+    input.pushOnly ? undefined : preview.review?.url
+  )
+  if (!plan) {
     return declined
   }
   const now = await inspect()
@@ -248,6 +247,7 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
     throw new Error('工作区仍有变更')
   }
   check()
+  await gitea.recheck()
   const pushTarget = { remoteName: remote, branchName: head, localBranchName: head }
   await (member
     ? pushTaskFolderMember(route, member.checkoutPath, ready.token, {
@@ -256,44 +256,12 @@ export async function executeWorkflowTool(call: WorkflowCall): Promise<string> {
       })
     : pushRuntimeGit(git, { publish: !ready.upstream, pushTarget }))
   const pushed = `已推送 ${remote}/${head}`
-  let confirmedPr: string | undefined
+  if (input.pushOnly) {
+    return JSON.stringify({ pushed })
+  }
   try {
-    check()
-    const result = await appStoreActions.createHostedReview(repo.path, {
-      ...owner,
-      base,
-      head,
-      provider: 'gitea',
-      title: input.title,
-      body: input.body,
-      useTemplate: false
-    })
-    const url = result.ok
-      ? result.url
-      : result.code === 'already_exists' && result.existingReview?.url === preview.review?.url
-        ? preview.review?.url
-        : undefined
-    if (!url) {
-      throw new Error(result.ok ? '未返回 PR 地址' : result.error)
-    }
-    confirmedPr = url
-    if (issue && changeIssue) {
-      check()
-      const updated = await window.api.giteaBoard.issue({
-        issue,
-        dependsOnIssueForPr: input.dependsOnIssue ? url : undefined,
-        state: input.closeIssue ? 'closed' : undefined
-      })
-      return JSON.stringify({
-        pushed,
-        pr: url,
-        issue,
-        dependsOnIssue: input.dependsOnIssue,
-        state: updated.state
-      })
-    }
-    return JSON.stringify({ pushed, pr: url })
+    return JSON.stringify({ pushed, ...(await plan()) })
   } catch (error) {
-    return JSON.stringify({ pushed, pr: confirmedPr, error: String(error) })
+    return JSON.stringify({ pushed, error: String(error) })
   }
 }

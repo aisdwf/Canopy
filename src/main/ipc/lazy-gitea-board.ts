@@ -3,6 +3,8 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 export function registerLazyGiteaBoardHandlers(): void {
   registerLazyIpcHandleGroup(
     [
+      'giteaBoard:account',
+      'giteaBoard:finch',
       'giteaBoard:issue',
       'giteaBoard:preview',
       'giteaBoard:previewTimeline',

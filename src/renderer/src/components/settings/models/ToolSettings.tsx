@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,8 +19,12 @@ export function ToolSettings(): React.JSX.Element {
   const svnPath = svnPathDraft ?? savedSvnPath
   const { saved, setSaved, error, setError } = useHarnessConfig()
   const [draft, setDraft] = useState<SessionTool[]>()
+  const [cross, setCross] = useState<boolean>()
+  const crossProjectWrites = cross ?? saved?.crossProjectWrites ?? false
   const [saving, setSaving] = useState(false)
   const tools = draft ?? saved?.tools ?? []
+  const replacesModelTools =
+    draft && harnessTools.some((name) => draft.includes(name) !== saved?.tools.includes(name))
   const legacy = saved?.models.filter((model) => model.tools)
   async function save(): Promise<void> {
     if (!saved || saving) {
@@ -29,9 +33,12 @@ export function ToolSettings(): React.JSX.Element {
     setSaving(true)
     setError('')
     try {
-      const models = saved.models.map(({ tools: _previous, ...model }) => model)
-      setSaved(await window.api.harness.save({ ...saved, models, tools }))
+      const models = replacesModelTools
+        ? saved.models.map(({ tools: _previous, ...model }) => model)
+        : saved.models
+      setSaved(await window.api.harness.save({ ...saved, models, tools, crossProjectWrites }))
       setDraft(undefined)
+      setCross(undefined)
       toast.success(t('myHarness.toolsSaved', 'Tool settings saved'))
     } catch (reason) {
       setError(errorMessage(reason))
@@ -39,17 +46,42 @@ export function ToolSettings(): React.JSX.Element {
       setSaving(false)
     }
   }
-  function toggle(tool: SessionTool): React.JSX.Element {
+  const descriptions: Partial<Record<SessionTool, [string, string]>> = {
+    ls: ['浏览目录', '查看工作区的文件和文件夹'],
+    find: ['查找文件', '按名称查找项目文件'],
+    grep: ['搜索代码', '按关键字或正则表达式查找内容'],
+    read: ['阅读文件与项目说明', '读取文本和项目规范，可用时启用项目组协作'],
+    write: ['写入文件', '在工作区创建文件，遵循会话权限'],
+    edit: ['编辑文件', '替换指定片段，遵循会话权限'],
+    shell: ['执行命令', '在本地工作区运行命令，遵循会话权限'],
+    svn: ['使用 SVN', '读取状态与差异，写操作每次审批'],
+    set_task_stage: ['更新任务阶段', '切换到调研、修改或手动验证，遵循会话权限'],
+    search_issues: ['查找 Issue', '只读 · 优先当前项目组，可搜索账号可见的仓库'],
+    get_issue: [
+      '阅读 Issue 与附件',
+      '只读 · 查看评论、时间线和关联 PR。仅识图模型可按需读取图片。'
+    ],
+    discuss_issue: ['参与 Issue 讨论', '每次审批 · 发表评论、添加或移除已有标签'],
+    update_issue: ['管理 Issue 状态与关联', '每次审批 · 关闭、重开或关联 PR'],
+    create_issue: ['创建 Issue', '每次审批 · 确认仓库、标题与正文'],
+    prepare_pr: ['提交并推送', '每次审批 · 预览任务分支、提交文件及推送目标'],
+    create_pr: ['创建 PR', '每次审批 · 在已有分支之间创建，或与推送一并确认']
+  }
+  function toggle(tool: SessionTool) {
+    const info = descriptions[tool]
+    if (!info) {
+      return null
+    }
     return (
-      <label key={tool} className="flex items-center gap-2 font-mono text-xs">
-        <Checkbox
-          checked={tools.includes(tool)}
-          onCheckedChange={(checked) =>
-            setDraft(checked ? [...tools, tool] : tools.filter((name) => name !== tool))
-          }
-        />
-        {tool}
-      </label>
+      <SettingsSwitchRow
+        key={tool}
+        label={info[0]}
+        description={info[1]}
+        checked={tools.includes(tool)}
+        onChange={(checked) =>
+          setDraft(checked ? [...tools, tool] : tools.filter((item) => item !== tool))
+        }
+      />
     )
   }
   return (
@@ -63,7 +95,7 @@ export function ToolSettings(): React.JSX.Element {
               'Use the permissions menu in each chat to choose which actions require approval. The selected model receives tool results and, when read is enabled, project instructions from AGENTS.md or AGENT.md.'
             )}
           >
-            <div className="flex flex-wrap gap-4 py-4">{harnessTools.map(toggle)}</div>
+            {harnessTools.map(toggle)}
           </SettingsGroup>
           <SettingsGroup
             title={t('myHarness.versionControl', 'Version control')}
@@ -134,14 +166,22 @@ export function ToolSettings(): React.JSX.Element {
           </SettingsGroup>
           <SettingsGroup
             title={t('myHarness.workflowTools', 'Workflow tools')}
-            description={t(
-              'myHarness.workflowHint',
-              'Available when the workspace workflow enables the corresponding stage, issue or pull request action.'
-            )}
+            description="使用 Canopy 已连接的 Gitea 账号。写入始终需要你确认，包括完全访问模式。"
           >
-            <div className="flex flex-wrap gap-4 py-4">{workflowTools.map(toggle)}</div>
+            {workflowTools.map(toggle)}
+            <SettingsSwitchRow
+              label="允许跨项目写入"
+              description="允许向当前项目组之外的仓库申请写入。每次审批会标明跨项目范围。"
+              checked={crossProjectWrites}
+              onChange={setCross}
+            />
+            <details className="py-2 text-settings-detail text-muted-foreground">
+              <summary className="cursor-pointer">查看审批示例</summary>
+              <p className="mt-2">请求关闭 Issue · team/backend #128 登录超时</p>
+              <p>开放 → 已关闭 · 发表评论「已在测试环境验证通过」</p>
+            </details>
           </SettingsGroup>
-          {!!legacy?.length && (
+          {replacesModelTools && !!legacy?.length && (
             <p className="text-settings-detail text-muted-foreground wrap-anywhere">
               {t(
                 'myHarness.legacyTools',
@@ -150,16 +190,21 @@ export function ToolSettings(): React.JSX.Element {
               )}
             </p>
           )}
-          {(draft || !!legacy?.length) && (
+          {(draft || cross !== undefined) && (
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={() => void save()}>
                 {t('myHarness.saveTools', 'Apply to all models')}
               </Button>
-              {draft && (
-                <Button size="sm" variant="ghost" onClick={() => setDraft(undefined)}>
-                  {t('myHarness.cancel', 'Cancel')}
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setDraft(undefined)
+                  setCross(undefined)
+                }}
+              >
+                {t('myHarness.cancel', 'Cancel')}
+              </Button>
             </div>
           )}
         </>

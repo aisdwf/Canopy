@@ -99,7 +99,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
         prompt: '',
-        linkedIssueNumber: options?.workflow?.issue?.number ?? parsedLinkedIssueNumber,
+        linkedIssueNumber: options?.workflow?.issues[0]?.number ?? parsedLinkedIssueNumber,
         linkedPR,
         fallbackName: fallbackCreatureName
       })

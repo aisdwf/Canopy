@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { boardConnectionPath, connection } from '../gitea/board-connection'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
@@ -21,6 +22,7 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
   const path = boardConnectionPath()
   let session: Session | undefined
   let generation = 0
+  let account: { auth: BoardCredentials; version: string; login: string } | undefined
 
   function current(scope: string): Session {
     if (!session || session.scope !== scope) {
@@ -38,6 +40,7 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
 
   function connectionChanged() {
     generation++
+    account = undefined
     session = undefined
     sendToAllFullWindows('giteaBoard:connectionChanged')
   }
@@ -48,7 +51,7 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
     }
   }
 
-  async function previewAuth(event: Electron.IpcMainInvokeEvent, version: number) {
+  async function boardAuth(event: Electron.IpcMainInvokeEvent, version: number) {
     await requireBoardWindow(event)
     const { auth } = await inCredentialFileOrder(path, () => connection(path))
     requireGeneration(version)
@@ -58,9 +61,35 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
     return auth
   }
 
+  async function activeAccount(event: Electron.IpcMainInvokeEvent) {
+    const before = generation
+    const auth = await boardAuth(event, before)
+    if (
+      !account ||
+      account.auth.apiBaseUrl !== auth.apiBaseUrl ||
+      account.auth.token !== auth.token
+    ) {
+      const login = await boardLogin(auth)
+      requireGeneration(before)
+      account = { auth, version: randomUUID(), login }
+    }
+    return account
+  }
+  ipc.handle('giteaBoard:account', async (event) => {
+    const { auth, login, version } = await activeAccount(event)
+    return { apiBaseUrl: auth.apiBaseUrl, login, version }
+  })
+  ipc.handle('giteaBoard:finch', async (event, version: string, request: unknown) => {
+    const { runFinchGitea } = await import('../gitea/finch')
+    const active = await activeAccount(event)
+    if (active.version !== version) {
+      throw new Error('Gitea 账号已切换，请重新确认')
+    }
+    return runFinchGitea(active.auth, request)
+  })
   ipc.handle('giteaBoard:preview', async (event, url: string) => {
     const version = generation
-    const auth = await previewAuth(event, version)
+    const auth = await boardAuth(event, version)
     // A linked issue may be outside the board's assigned/created filters.
     const { runIssueAction } = await import('../gitea/workflow')
     const issue = await runIssueAction(auth, { issue: url })
@@ -68,7 +97,7 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
     return { issue, generation: version }
   })
   ipc.handle('giteaBoard:previewTimeline', async (event, url: string, version: number) => {
-    const auth = await previewAuth(event, version)
+    const auth = await boardAuth(event, version)
     const ref = parseGiteaReference(url, auth.apiBaseUrl)
     const timeline = await boardTimeline(auth, ref)
     requireGeneration(version)

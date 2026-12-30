@@ -18,6 +18,15 @@ function capabilities(entry: Record<string, unknown>, key?: string): HarnessCapa
   if (typeof entry.tool_call === 'boolean') {
     result.toolCall = entry.tool_call
   }
+  const modalities =
+    entry.input_modalities ??
+    (entry.architecture as { input_modalities?: unknown } | undefined)?.input_modalities
+  const vision = entry.vision ?? entry.supports_vision
+  if (typeof vision === 'boolean') {
+    result.vision = vision
+  } else if (Array.isArray(modalities)) {
+    result.vision = modalities.includes('image')
+  }
   const levels = new Set<string>()
   for (const source of [
     entry.reasoning_levels,

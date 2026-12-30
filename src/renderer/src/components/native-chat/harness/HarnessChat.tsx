@@ -279,15 +279,16 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
         {approval && (
           <NativeChatApprovalCard
             approval={{
-              title: t('myHarness.approve', 'Allow this action?'),
-              toolName: activeTool,
-              description: root ?? undefined,
-              detail: approval.description,
+              title: approval.details?.title ?? t('myHarness.approve', 'Allow this action?'),
+              toolName: approval.details ? undefined : activeTool,
+              description: approval.details ? approval.description : (root ?? undefined),
+              detail: approval.details ? undefined : approval.description,
               options: [
                 { label: t('myHarness.allow', 'Allow once'), send: 'allow' },
                 { label: t('myHarness.deny', 'Deny'), send: 'deny', declines: true }
               ]
             }}
+            fields={approval.details?.rows}
             onChoose={(choice) => approval.answer(choice === 'allow')}
             onCancel={stop}
             shouldFocus={isVisible && isFocusedGroup}

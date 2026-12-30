@@ -24,7 +24,7 @@ export function workflowRepositories(task: Worktree, repos: readonly Repo[]) {
     ) {
       return []
     }
-    const { enabled, policy, issue } = workflowDraft(row, getWorkspaceAttachments(row))
+    const { enabled, policy, issues } = workflowDraft(row, getWorkspaceAttachments(row))
     if (!enabled.includes('pr') && !enabled.includes('prompt') && !enabled.includes('issue')) {
       return []
     }
@@ -37,7 +37,7 @@ export function workflowRepositories(task: Worktree, repos: readonly Repo[]) {
       pr: enabled.includes('pr'),
       test: policy.test,
       main: policy.main,
-      issue: enabled.includes('issue') ? issue?.url : undefined,
+      issues: issues.flatMap((item) => (item.url ? [item.url] : [])),
       instructions: member && enabled.includes('prompt') ? policy.instructions : undefined
     }
     return [{ repo, row, member, context }]
@@ -78,7 +78,7 @@ export function workflowRepositories(task: Worktree, repos: readonly Repo[]) {
 }
 
 const instructions =
-  '根据实际进展更新调研、修改阶段。修改完成后切换到手动验证，说明功能变化并等待用户启动预览验证。提测、完结由用户切换。按各仓库的规范操作。已载入的项目说明无需重复读取。用户要求准备 PR 时，标题概括改动，正文简述功能变化。仅按用户要求操作挂载的 Issue。若要求 PR 依赖 Issue 并关闭它，在一次 prepare_pr 调用中同时指定 dependsOnIssue 和 closeIssue。以工具返回的各步结果为准。由用户合并 PR。'
+  '根据实际进展更新调研、修改阶段。修改完成后切换到手动验证，说明功能变化并等待用户启动预览验证。提测、完结由用户切换。按各仓库的规范操作。已载入的项目说明无需重复读取。用户要求准备 PR 时，标题概括改动，正文简述功能变化。仅按用户要求操作明确指定的 Issue。若要求 PR 依赖 Issue 并关闭它，在一次 prepare_pr 调用中同时指定 dependsOnIssue 和 closeIssue。以工具返回的各步结果为准。由用户合并 PR。'
 
 export function workflowContext(
   worktree: Worktree,
@@ -87,21 +87,21 @@ export function workflowContext(
   if (!findIndexedRepoOwnerForHost(repos, worktree.repoId, workflowHost(worktree))) {
     return undefined
   }
-  const { enabled, policy, issue } = workflowDraft(worktree, getWorkspaceAttachments(worktree))
+  const { enabled, policy, issues } = workflowDraft(worktree, getWorkspaceAttachments(worktree))
   const repositories = workflowRepositories(worktree, repos).map((item) => item.context)
-  if (!enabled.length && !repositories.length) {
-    return undefined
-  }
-  const tools: WorkflowTool[] = []
+
+  const tools: WorkflowTool[] = ['search_issues', 'get_issue']
   if (
     enabled.includes('stage') &&
     !['in-review', 'completed'].includes(worktree.workspaceStatus ?? '')
   ) {
     tools.push('set_task_stage')
   }
-  const url = enabled.includes('issue') ? issue?.url : undefined
-  if (url || repositories.some((repo) => repo.issue)) {
-    tools.push('get_issue', 'update_issue')
+  if (enabled.includes('issue')) {
+    tools.push('discuss_issue', 'update_issue', 'create_issue')
+  }
+  if (enabled.includes('pr')) {
+    tools.push('create_pr')
   }
   if (repositories.some((repo) => repo.pr)) {
     tools.push('prepare_pr')
@@ -109,7 +109,7 @@ export function workflowContext(
   return {
     tools,
     stage: worktree.workspaceStatus ?? 'todo',
-    issue: url,
+    issues: issues.flatMap((item) => (item.url ? [item.url] : [])),
     repositories,
     instructions: enabled.includes('prompt')
       ? [instructions, policy.instructions].filter(Boolean).join('\n')

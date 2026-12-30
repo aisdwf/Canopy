@@ -32,6 +32,7 @@ const store = createEncryptedApiKeyFileStore({
 const schema = lazyZodSchema(() =>
   z.object({
     revision: z.string(),
+    crossProjectWrites: z.boolean().optional(),
     tools: z.array(z.enum(sessionTools)).optional(),
     models: z.array(
       z.object({
@@ -44,6 +45,7 @@ const schema = lazyZodSchema(() =>
         profile: z.enum(harnessProfiles).optional(),
         thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
         reasoningLevels: z.array(z.string().regex(reasoningLevelPattern)).optional(),
+        vision: z.boolean().optional(),
         toolCall: z.boolean().optional(),
         thinkingFormat: z.enum(thinkingFormats).optional(),
         baseUrl: z.string().trim(),
@@ -58,7 +60,19 @@ export type Provider = Stored['models'][number]
 
 export function withToolSettings(config: Stored): Stored & Pick<HarnessConfig, 'tools'> {
   if (config.tools) {
-    return { ...config, tools: config.tools }
+    const tools = [...config.tools]
+    if (config.crossProjectWrites === undefined) {
+      if (tools.includes('get_issue')) {
+        tools.push('search_issues')
+      }
+      if (tools.includes('update_issue')) {
+        tools.push('discuss_issue')
+      }
+      if (tools.includes('prepare_pr')) {
+        tools.push('create_pr')
+      }
+    }
+    return { ...config, crossProjectWrites: config.crossProjectWrites ?? false, tools }
   }
   // Preserve differing legacy permissions until the user applies a shared tool selection.
   const common = harnessTools.filter((name) =>
@@ -72,7 +86,12 @@ export function withToolSettings(config: Stored): Stored & Pick<HarnessConfig, '
     }
     return tools.every((name) => common.includes(name)) ? model : { ...model, tools }
   })
-  return { ...config, models, tools: [...common, 'svn', ...workflowTools] }
+  return {
+    ...config,
+    crossProjectWrites: false,
+    models,
+    tools: [...common, 'svn', ...workflowTools]
+  }
 }
 
 export function endpoint(baseUrl: string): string {

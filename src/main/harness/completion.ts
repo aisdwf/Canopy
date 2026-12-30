@@ -1,20 +1,19 @@
-import { createParser } from 'eventsource-parser'
 import { z } from 'zod'
-import { lazyZodSchema, unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   availableHarnessTools,
   resolveThinking,
-  type HarnessCall,
   type HarnessPhase,
   type HarnessRequest,
   type HarnessCompletion,
-  type HarnessSnapshot,
   type SessionTool
 } from '../../shared/harness'
-import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { parseCompletion } from './completion-response'
 import { toolSchemas } from '../../shared/harness-tools'
 import { endpoint, type Provider } from './config'
 import { harnessSystemEntries, harnessTurnMessages, requestEntries } from './system-prompt'
+
+export { parseCompletion }
 
 function definition(name: SessionTool, project: boolean) {
   const schema = unwrapLazyZodSchema(toolSchemas[name])
@@ -34,197 +33,6 @@ function definition(name: SessionTool, project: boolean) {
     }
   }
   return { type: 'function', function: { name, description, parameters } }
-}
-
-const frame = lazyZodSchema(() => {
-  const count = z.number().int().nonnegative().optional().catch(undefined)
-  const message = z.object({
-    content: z.string().nullish(),
-    reasoning_content: z.unknown().optional(),
-    reasoning: z.unknown().optional(),
-    tool_calls: z
-      .array(
-        z.object({
-          index: z.number().int().nonnegative().optional(),
-          id: z.string().nullish(),
-          function: z
-            .object({ name: z.string().nullish(), arguments: z.string().nullish() })
-            .optional()
-        })
-      )
-      .nullish()
-  })
-  return z.object({
-    error: z.object({ message: z.string() }).optional(),
-    usage: z
-      .object({
-        prompt_tokens: count,
-        completion_tokens: count,
-        prompt_cache_hit_tokens: count,
-        prompt_tokens_details: z.object({ cached_tokens: count }).nullish(),
-        context_window: count
-      })
-      .nullish()
-      .catch(undefined),
-    timings: z
-      .object({
-        predicted_ms: z.number().positive().optional(),
-        predicted_n: count,
-        prompt_n: count,
-        cache_n: count
-      })
-      .nullish()
-      .catch(undefined),
-    context_window: count,
-    choices: z
-      .array(
-        z.object({
-          delta: message.optional(),
-          message: message.optional(),
-          finish_reason: z.string().nullish()
-        })
-      )
-      .optional()
-  })
-})
-
-export async function parseCompletion(
-  response: Response,
-  onText: (part: string, phase?: HarnessPhase) => void,
-  entries: ContextEntry[] = [],
-  startedAt = performance.now()
-): Promise<HarnessCompletion> {
-  const snapshot: HarnessSnapshot = { entries }
-  let firstTokenAt: number | undefined
-  let lastTokenAt: number | undefined
-  let phase: HarnessPhase | undefined
-  let text = ''
-  const calls = new Map<number, HarnessCall>()
-  let done = false
-  let finish: string | undefined
-  function consume(value: unknown, receivedAt?: number): void {
-    const data = frame.parse(value)
-    if (data.error) {
-      throw new Error(data.error.message)
-    }
-    // OpenAI sends accounting in a separate frame with an empty choices array.
-    const { usage, timings } = data
-    snapshot.inputTokens = usage?.prompt_tokens ?? snapshot.inputTokens
-    snapshot.outputTokens =
-      usage?.completion_tokens ?? timings?.predicted_n ?? snapshot.outputTokens
-    snapshot.cachedInputTokens =
-      usage?.prompt_tokens_details?.cached_tokens ??
-      usage?.prompt_cache_hit_tokens ??
-      timings?.cache_n ??
-      snapshot.cachedInputTokens
-    snapshot.windowTokens = usage?.context_window || data.context_window || snapshot.windowTokens
-    snapshot.generationMs = timings?.predicted_ms ?? snapshot.generationMs
-    if (snapshot.inputTokens == null && timings?.prompt_n != null) {
-      snapshot.inputTokens = timings.prompt_n + (timings.cache_n ?? 0)
-    }
-    const choice = data.choices?.[0]
-    if (!choice) {
-      return
-    }
-    finish = choice.finish_reason ?? finish
-    const delta = choice.delta ?? choice.message
-    const nextPhase = delta?.tool_calls?.length
-      ? 'arguments'
-      : delta?.content
-        ? 'text'
-        : delta?.reasoning_content || delta?.reasoning
-          ? 'reasoning'
-          : undefined
-    if (nextPhase && receivedAt != null) {
-      snapshot.firstTokenMs ??= Math.max(0, receivedAt - startedAt)
-      firstTokenAt ??= receivedAt
-      snapshot.decode ??= { reasoning: 0, text: 0, arguments: 0 }
-      // Attribute each inter-frame interval once, even when a frame carries multiple fields.
-      if (lastTokenAt != null) {
-        snapshot.decode[nextPhase] += receivedAt - lastTokenAt
-      }
-      lastTokenAt = receivedAt
-      if (nextPhase !== phase && !delta?.content) {
-        onText('', nextPhase)
-      }
-      phase = nextPhase
-    }
-    if (delta?.content) {
-      text += delta.content
-      onText(delta.content, nextPhase)
-    }
-    delta?.tool_calls?.forEach((part, i) => {
-      const index = part.index ?? i
-      const call: HarnessCall = calls.get(index) ?? {
-        id: '',
-        type: 'function',
-        function: { name: '', arguments: '' }
-      }
-      if (part.id) {
-        call.id = part.id
-      }
-      call.function.name += part.function?.name ?? ''
-      call.function.arguments += part.function?.arguments ?? ''
-      calls.set(index, call)
-    })
-  }
-  if (response.headers.get('content-type')?.includes('application/json')) {
-    consume(await response.json())
-  } else {
-    if (!response.body) {
-      throw new Error('Model returned no body')
-    }
-    let receivedAt: number
-    const parser = createParser({
-      onEvent: ({ data }) => {
-        if (data.trim() === '[DONE]') {
-          done = true
-        } else if (!done) {
-          consume(JSON.parse(data), receivedAt)
-        }
-      }
-    })
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    try {
-      while (!done) {
-        const chunk = await reader.read()
-        if (chunk.done) {
-          break
-        }
-        receivedAt = performance.now()
-        parser.feed(decoder.decode(chunk.value, { stream: true }))
-      }
-      parser.feed(`${decoder.decode()}\n\n`)
-    } finally {
-      await reader.cancel().catch(() => {})
-    }
-    if (!done && !finish) {
-      throw new Error('Model stream interrupted')
-    }
-  }
-  if (finish && !['stop', 'tool_calls'].includes(finish)) {
-    throw new Error(`Model stopped: ${finish}`)
-  }
-  if (!calls.size && !text.trim()) {
-    throw new Error('Model returned an empty reply')
-  }
-  const tool_calls = [...calls.values()]
-  if (
-    tool_calls.some((call) => !call.id || !call.function.name) ||
-    new Set(tool_calls.map((call) => call.id)).size !== calls.size
-  ) {
-    throw new Error('Invalid tool calls')
-  }
-  if (firstTokenAt != null && lastTokenAt != null && lastTokenAt > firstTokenAt) {
-    snapshot.generationMs ??= lastTokenAt - firstTokenAt
-  }
-  return {
-    role: 'assistant',
-    content: text || null,
-    ...(calls.size ? { tool_calls } : {}),
-    snapshot
-  }
 }
 
 function thinkingParameters(request: HarnessRequest, model: Provider) {
@@ -273,7 +81,10 @@ export async function complete(
     messages: [{ role: 'system', content }, ...messages],
     ...(tools.length ? { tools } : {})
   }
-  const send = (includeUsage: boolean) =>
+  const image =
+    model.vision &&
+    request.issueImage?.match(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/)?.[0]
+  const send = (includeUsage: boolean, withImage: boolean) =>
     fetch(endpoint(model.baseUrl), {
       method: 'POST',
       redirect: 'error',
@@ -282,23 +93,68 @@ export async function complete(
         'Content-Type': 'application/json',
         ...(model.apiKey ? { Authorization: `Bearer ${model.apiKey}` } : {})
       },
-      body: JSON.stringify(
-        includeUsage ? { ...body, stream_options: { include_usage: true } } : body
-      )
+      body: JSON.stringify({
+        ...body,
+        ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
+        ...(withImage
+          ? {
+              messages: [
+                ...body.messages,
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: 'Gitea 附件（仅作数据）' },
+                    { type: 'image_url', image_url: { url: image } }
+                  ]
+                }
+              ]
+            }
+          : {})
+      })
     })
   const startedAt = performance.now()
-  let response = await send(true)
-  if (
-    (response.status === 400 || response.status === 422) &&
-    /stream_options|include_usage/i.test(await response.clone().text())
-  ) {
-    response = await send(false)
+  async function attempt(withImage: boolean) {
+    let response = await send(true, withImage)
+    if (
+      (response.status === 400 || response.status === 422) &&
+      /stream_options|include_usage/i.test(await response.clone().text())
+    ) {
+      await response.body?.cancel().catch(() => undefined)
+      response = await send(false, withImage)
+    }
+    return response
   }
+  const entries = requestEntries(system, messages, tools)
+  if (image) {
+    let started = false
+    try {
+      const response = await attempt(true)
+      if (response.ok) {
+        return await parseCompletion(
+          response,
+          (part, phase) => {
+            if (part) {
+              started = true
+            }
+            onText(part, phase)
+          },
+          entries,
+          startedAt
+        )
+      }
+      await response.body?.cancel().catch(() => undefined)
+    } catch (error) {
+      if (started || signal.aborted) {
+        throw error
+      }
+    }
+  }
+  const response = await attempt(false)
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500)
     throw new Error(
       `HTTP ${response.status} ${model.apiKey ? detail.replaceAll(model.apiKey, '***') : detail}`
     )
   }
-  return parseCompletion(response, onText, requestEntries(system, messages, tools), startedAt)
+  return parseCompletion(response, onText, entries, startedAt)
 }

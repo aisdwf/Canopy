@@ -1,3 +1,4 @@
+import type { ApprovalDetails } from './harness-store'
 import { checkedPath, bounded, pageLength } from './harness-workspace'
 import { SvnOperation } from '../../../../../shared/rpc-contract/source-control/svn-params'
 import { callSvn } from '@/runtime/source-control/runtime-svn'
@@ -40,7 +41,7 @@ export type ToolContext = {
   workflow: (name: WorkflowTool, args: unknown, approve: ToolContext['approve']) => Promise<string>
   onSetTitle?: (title: string) => Promise<string>
   signal: AbortSignal
-  approve: (description: string) => Promise<boolean>
+  approve: (description: string, details?: ApprovalDetails) => Promise<boolean>
   shell: (command: string) => Promise<string>
   onChange: (change: HarnessEdit, files: RuntimeFileOperationArgs, target?: string) => void
 }
@@ -125,11 +126,15 @@ export async function executeTool(call: HarnessCall, context: ToolContext): Prom
         )
       )
     }
+    case 'create_issue':
+    case 'search_issues':
+    case 'create_pr':
     case 'get_issue':
+    case 'discuss_issue':
     case 'update_issue':
     case 'prepare_pr':
     case 'set_task_stage':
-      return context.workflow(name, args, approve)
+      return context.workflow(name, args, name === 'set_task_stage' ? approve : context.approve)
     case 'ls': {
       const { path } = toolSchemas.ls.parse(args)
       const entries = await readRuntimeDirectory(files, await checkedPath(context, path ?? '.'), {

@@ -203,8 +203,7 @@ function QuickTabBody({
     }
     await submitQuick(null, {
       workflow:
-        !isFolderWorkspaceTarget &&
-        (draft === workflow || workflow.enabled.length || workflow.issue)
+        !isFolderWorkspaceTarget && (draft === workflow || workflow.issues.length)
           ? workflow
           : undefined,
       onResetForNextCreate: () => setDraft(undefined),
@@ -215,7 +214,7 @@ function QuickTabBody({
         }
         const snapshot = {
           ...modalData,
-          initialGiteaIssue: workflow.issue,
+          initialGiteaIssue: workflow.issues[0],
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
           ...reopenedBaseBranch(parentBranchPrefill, cardProps),

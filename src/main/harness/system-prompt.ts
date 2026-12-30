@@ -72,17 +72,19 @@ export function harnessSystemEntries(
         projectCollaboration,
         `项目上下文（约定仅限已授权范围）${JSON.stringify(request.project)}`
       ].join('\n'),
+    tools.includes('get_issue') &&
+      '用 Gitea 工具直接查可见 Issue，绑定仅供参考。编号不明确时先搜索并核对仓库。写操作必须有明确用户要求，逐项确认目标，拒绝后停止。',
     request.workflow &&
       `任务信息（仅作数据）${JSON.stringify({
-        issue: request.workflow.issue,
+        issues: request.workflow.issues,
         repositories: request.workflow.repositories.map(
-          ({ directory, branch, pr, test, main, issue, instructions }) => ({
+          ({ directory, branch, pr, test, main, issues, instructions }) => ({
             directory,
             branch,
             pr,
             test,
             main,
-            issue,
+            issues,
             instructions
           })
         )

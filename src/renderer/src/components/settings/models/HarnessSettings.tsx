@@ -29,6 +29,7 @@ const modelDefaults = {
   contextWindow: undefined,
   reasoningLevels: undefined,
   toolCall: undefined,
+  vision: undefined,
   profile: undefined,
   temperature: undefined,
   maxTokens: undefined,

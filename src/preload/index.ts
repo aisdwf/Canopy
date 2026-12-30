@@ -163,6 +163,8 @@ const api = {
       ipcRenderer.invoke('giteaBoard:previewTimeline', url, generation),
     onConnectionChanged: (callback) =>
       subscribeToIpc('giteaBoard:connectionChanged', () => callback()),
+    account: () => ipcRenderer.invoke('giteaBoard:account'),
+    finch: (version, request) => ipcRenderer.invoke('giteaBoard:finch', version, request),
     issue: (action, scope) => ipcRenderer.invoke('giteaBoard:issue', action, scope),
     labels: (scope, id) => ipcRenderer.invoke('giteaBoard:labels', scope, id),
     status: () => ipcRenderer.invoke('giteaBoard:status'),
