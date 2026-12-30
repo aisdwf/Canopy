@@ -23818,6 +23818,8 @@
         "workedFor": "工作時間 {{value0}}",
         "interruptedAfter": "{{value0}} 後中斷",
         "failedAfter": "{{value0}} 後失敗",
+        "collapseWork": "收合工作過程",
+        "turnSummary": "總結",
         "toggleDetails": "切換回合詳細資訊",
         "compacting": "正在壓縮上下文…",
         "rateLimitedRetryingInAttempts": "已達速率限制 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",

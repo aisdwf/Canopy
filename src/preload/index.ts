@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { subscribeToIpc } from './api/subscribe-to-ipc'
 import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
 import type { PreloadApi } from './api-types'
@@ -157,6 +158,11 @@ const api = {
     diff: (id, revision, file) => ipcRenderer.invoke('svnBoard:diff', id, revision, file)
   },
   giteaBoard: {
+    preview: (url) => ipcRenderer.invoke('giteaBoard:preview', url),
+    previewTimeline: (url, generation) =>
+      ipcRenderer.invoke('giteaBoard:previewTimeline', url, generation),
+    onConnectionChanged: (callback) =>
+      subscribeToIpc('giteaBoard:connectionChanged', () => callback()),
     issue: (action, scope) => ipcRenderer.invoke('giteaBoard:issue', action, scope),
     labels: (scope, id) => ipcRenderer.invoke('giteaBoard:labels', scope, id),
     status: () => ipcRenderer.invoke('giteaBoard:status'),

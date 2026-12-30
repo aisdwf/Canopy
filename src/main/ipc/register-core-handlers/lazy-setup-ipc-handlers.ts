@@ -1,3 +1,4 @@
+import { registerLazyGiteaBoardHandlers } from '../lazy-gitea-board'
 import { ipcMain } from 'electron'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
@@ -90,22 +91,7 @@ export function registerLazySetupIpcHandlers(
       registerSvnBoard(ipc, store)
     }
   )
-  registerLazyIpcHandleGroup(
-    [
-      'giteaBoard:issue',
-      'giteaBoard:labels',
-      'giteaBoard:status',
-      'giteaBoard:connect',
-      'giteaBoard:disconnect',
-      'giteaBoard:load',
-      'giteaBoard:repos',
-      'giteaBoard:timeline'
-    ],
-    async (ipc) => {
-      const { registerGiteaBoard } = await import('../gitea-board')
-      registerGiteaBoard(ipc)
-    }
-  )
+  registerLazyGiteaBoardHandlers()
   registerLazyIpcHandleGroup(PREFLIGHT_IPC_CHANNELS, async (ipc) => {
     const { registerPreflightHandlers } = await import('../preflight/preflight')
     registerPreflightHandlers(store, ipc)

@@ -4,7 +4,7 @@ import { hexToRgb } from '../../../../../shared/color/rgba-contrast'
 import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import type { GiteaIssue } from '../../../../../shared/source-control/gitea-board'
 
-export function IssueLabels({ issue }: { issue: GiteaIssue }) {
+export function IssueLabels({ issue }: { issue: Pick<GiteaIssue, 'labels' | 'labelColors'> }) {
   if (!issue.labels.length) {
     return null
   }

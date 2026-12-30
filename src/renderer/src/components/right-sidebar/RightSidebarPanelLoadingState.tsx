@@ -16,6 +16,8 @@ export function getRightSidebarTabLabel(
       return t('auto.components.right.sidebar.index.checks', 'Checks')
     case 'ports':
       return t('auto.components.right.sidebar.index.ports', 'Ports')
+    case 'gitea-issue':
+      return t('myHarness.board.linkedIssue', 'Gitea issue')
     case 'finch-context':
       return t('components.native-chat.contextUsage.title', 'Context')
     case 'vault':

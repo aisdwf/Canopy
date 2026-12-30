@@ -1,6 +1,9 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { ChevronUp } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRow'
@@ -71,6 +74,30 @@ function newRowsMarkerSpacing(
 ): string {
   // A turn with no prompt opens on its bar, which needs the deeper trim too.
   return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
+}
+
+function WorkBoundary({ summary, collapse }: { summary: boolean; collapse: () => void }) {
+  const t = useTranslate()
+  return (
+    <div
+      data-native-chat-find-skip
+      className="flex min-h-7 items-center gap-2 text-xs text-chat-foreground-faint"
+    >
+      <Button
+        type="button"
+        variant="ghost-inset"
+        size="xs"
+        onClick={collapse}
+        aria-expanded
+        className="text-chat-foreground-faint hover:text-chat-foreground-strong"
+      >
+        <ChevronUp />
+        {t('components.native-chat.status.collapseWork', 'Collapse work')}
+      </Button>
+      <span className="h-px flex-1 bg-border" />
+      {summary && <span>{t('components.native-chat.status.turnSummary', 'Summary')}</span>}
+    </div>
+  )
 }
 
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
@@ -158,6 +185,13 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       }
     />
   ) : null
+  const boundary =
+    slot.workBoundary && turnKey ? (
+      <WorkBoundary
+        summary={slot.workBoundary === 'before-answer'}
+        collapse={() => context.onToggleExpandedTurn(turnKey)}
+      />
+    ) : null
   const statusRow =
     bar && slot.leaving === 'bar' && !leavesWhole ? (
       <NativeChatQuietTurnLeave gap={slot.statusAbove ? 'below' : 'above'}>
@@ -187,6 +221,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
+      {slot.workBoundary === 'before-answer' ? boundary : null}
       {!slot.drawsMessage ? null : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
@@ -265,6 +300,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           workRun={workRun}
         />
       )}
+      {slot.workBoundary === 'after-work' ? boundary : null}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}
       {slot.statusAbove ? null : statusRow}
       {turnDiff ? <NativeChatTurnDiffRollup diff={turnDiff} /> : null}

@@ -44,6 +44,7 @@ export function normalizeRightSidebarRoute(
   if (
     tab === 'explorer' ||
     tab === 'vault' ||
+    tab === 'gitea-issue' ||
     tab === 'finch-context' ||
     tab === 'workspaces' ||
     tab === 'pr-checks' ||

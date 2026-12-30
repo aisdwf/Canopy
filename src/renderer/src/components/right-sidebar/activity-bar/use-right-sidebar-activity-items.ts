@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -37,14 +38,19 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
-import { ChartNoAxesCombined } from 'lucide-react'
+import { ChartNoAxesCombined, CircleDot } from 'lucide-react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isWorkflowIssue } from '../../../../../shared/source-control/gitea-workflow'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
+export type LinkedIssue = { url: string; identifier: string; title?: string }
+
 export type RightSidebarActivityItems = {
+  linkedIssues?: { workspaceKey: string; items: LinkedIssue[] }
   svnWorkspace?: SvnWorkspace
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
@@ -100,9 +106,31 @@ export function useRightSidebarActivityItems({
     rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
   )
   // Hide Git-only tabs for folder workspaces.
-  const activeWorktree = useAppStore((s) =>
-    activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
-  )
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeWorktree = useWorktreeById(activeWorktreeId, activeHostId ?? undefined)
+  const linkedItems = activeWorktree?.linkedItems
+  const linkedIssues = useMemo(() => {
+    if (bot || isWebClientLocation() || !linkedItems?.length) {
+      return undefined
+    }
+    const issues = new Map<string, LinkedIssue>()
+    for (const item of linkedItems) {
+      const url = item.url?.trim()
+      if (isWorkflowIssue(item) && url && !issues.has(url)) {
+        issues.set(url, {
+          url,
+          identifier: item.identifier || `#${item.number}`,
+          title: item.title
+        })
+      }
+    }
+    return issues.size
+      ? {
+          workspaceKey: JSON.stringify([activeHostId, activeWorktreeId]),
+          items: [...issues.values()]
+        }
+      : undefined
+  }, [activeHostId, activeWorktreeId, bot, linkedItems])
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
   const activeWorkspaceScope = parseWorkspaceKey(physicalActiveWorktreeId ?? '')
@@ -174,6 +202,14 @@ export function useRightSidebarActivityItems({
       connectorsNeedingOwner,
       showsPeopleTab
     })
+    if (linkedIssues) {
+      builtInItems.push({
+        id: 'gitea-issue',
+        icon: CircleDot,
+        title: t('myHarness.board.linkedIssue', 'Gitea issue'),
+        shortcut: ''
+      })
+    }
     if (hasFinchChat && !isBot) {
       builtInItems.push({
         id: 'finch-context',
@@ -199,6 +235,7 @@ export function useRightSidebarActivityItems({
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
+    linkedIssues,
     hasFinchChat,
     isSvn,
     checksShortcut,
@@ -247,6 +284,7 @@ export function useRightSidebarActivityItems({
   const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
 
   return {
+    linkedIssues,
     svnWorkspace,
     visibleItems,
     activeFolderWorkspaceKey,

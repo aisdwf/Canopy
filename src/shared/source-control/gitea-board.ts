@@ -35,6 +35,9 @@ export type GiteaSnapshot = {
 }
 export type GiteaConnection = { url: string; configured: boolean; saved: boolean }
 export type GiteaBoardApi = {
+  preview(url: string): Promise<{ issue: WorkflowIssue; generation: number }>
+  previewTimeline(url: string, generation: number): Promise<GiteaTimeline>
+  onConnectionChanged(callback: () => void): () => void
   issue(action: IssueAction, scope?: string): Promise<WorkflowIssue>
   labels(scope: string, id: string): Promise<string[]>
   status(): Promise<GiteaConnection>
