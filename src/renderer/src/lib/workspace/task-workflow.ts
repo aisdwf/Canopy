@@ -23,7 +23,7 @@ export type WorkflowDraft = {
   policy: Policy
   original: Policy
   enabled: Feature[]
-  issue?: WorkspaceAttachment
+  issues: WorkspaceAttachment[]
   pending?: boolean
 }
 
@@ -61,14 +61,14 @@ export function workflowDraft(
   const key = repoKey(target)
   const policy = workflowDraftPolicy(key)
   const selected = target.id
-    ? (enabledSchema.safeParse(read(taskKey(target))).data ?? [])
+    ? (enabledSchema.safeParse(read(taskKey(target))).data ?? policy.defaults)
     : policy.defaults
   return {
     key,
     policy,
     original: policy,
     enabled: selected.filter((item) => policy.allowed.includes(item)),
-    issue: items.find(isWorkflowIssue)
+    issues: items.filter(isWorkflowIssue)
   }
 }
 export function validateWorkflow(draft: WorkflowDraft) {
@@ -89,8 +89,8 @@ export function validateWorkflow(draft: WorkflowDraft) {
 function workflowDraftPolicy(key: string): Policy {
   return (
     policySchema.safeParse(read(key)).data ?? {
-      allowed: [],
-      defaults: [],
+      allowed: ['issue', 'pr'],
+      defaults: ['issue', 'pr'],
       instructions: '',
       test: 'test',
       main: 'main'
@@ -106,22 +106,31 @@ export function saveWorkflow(worktree: Worktree, draft: WorkflowDraft) {
     throw new Error('工作流所属仓库已变更，请重新配置')
   }
   const policy = policySchema.parse(draft.policy)
-  localStorage.setItem(
-    taskKey(worktree),
-    JSON.stringify(draft.enabled.filter((item) => policy.allowed.includes(item)))
-  )
-  if (JSON.stringify(policy) !== JSON.stringify(draft.original)) {
-    localStorage.setItem(draft.key, JSON.stringify(policy))
+  const selected = draft.enabled.filter((item) => draft.policy.allowed.includes(item))
+  if (features.every((item) => selected.includes(item) === policy.defaults.includes(item))) {
+    localStorage.removeItem(taskKey(worktree))
+  } else {
+    localStorage.setItem(taskKey(worktree), JSON.stringify(selected))
   }
 }
+export function saveRepoWorkflow(draft: WorkflowDraft) {
+  const error = validateWorkflow(draft)
+  if (error) {
+    throw new Error(error)
+  }
+  localStorage.setItem(draft.key, JSON.stringify(policySchema.parse(draft.policy)))
+}
 export async function applyCreatedWorkflow(worktree: Worktree, draft: WorkflowDraft) {
-  if (draft.issue) {
+  if (draft.issues.length) {
     const previous = getWorkspaceAttachments(worktree)
     const result = await appStoreActions.updateWorktreeMeta(
       worktree.id,
       {
         linkedItemsBase: previous,
-        linkedItems: [...previous.filter((item) => !isWorkflowIssue(item)), draft.issue]
+        linkedItems: [
+          ...previous.filter((item) => !draft.issues.some((issue) => issue.url === item.url)),
+          ...draft.issues
+        ]
       },
       { executionHostId: workflowHost(worktree) }
     )
@@ -129,5 +138,4 @@ export async function applyCreatedWorkflow(worktree: Worktree, draft: WorkflowDr
       throw new Error(result.error)
     }
   }
-  saveWorkflow(worktree, draft)
 }

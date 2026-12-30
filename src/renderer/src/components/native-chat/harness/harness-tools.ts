@@ -22,6 +22,7 @@ import {
 } from '../../../../../shared/harness-history'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
+import type { ApprovalDetails } from './harness-store'
 import type { HarnessCall, SessionTool, WorkflowTool } from '../../../../../shared/harness'
 
 export { effectiveFinchPermission } from '../../../../../shared/finch-tools'
@@ -43,7 +44,7 @@ export type ToolContext = {
   workflow: (name: WorkflowTool, args: unknown, approve: ToolContext['approve']) => Promise<string>
   onSetTitle?: (title: string) => Promise<string>
   signal: AbortSignal
-  approve: (description: string) => Promise<boolean>
+  approve: (description: string, details?: ApprovalDetails) => Promise<boolean>
   shell: (command: string) => Promise<string>
   onChange: (change: HarnessEdit, files: RuntimeFileOperationArgs, target?: string) => void
 }
@@ -134,11 +135,15 @@ export function executeTool(call: HarnessCall, context: ToolContext): Promise<st
             )
           )
         }
+        case 'search_issues':
+        case 'create_issue':
+        case 'discuss_issue':
+        case 'create_pr':
         case 'get_issue':
         case 'update_issue':
         case 'prepare_pr':
         case 'set_task_stage':
-          return context.workflow(name, args, approve)
+          return context.workflow(name, args, name === 'set_task_stage' ? approve : context.approve)
       }
     }
   })

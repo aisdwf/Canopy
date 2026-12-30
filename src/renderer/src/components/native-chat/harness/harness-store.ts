@@ -18,6 +18,7 @@ export type LivePhase = {
   tool?: string
 }
 
+export type ApprovalDetails = { title: string; rows: [string, string][] }
 type Session = {
   title?: string
   titleSource?: HarnessTitleSource
@@ -41,7 +42,7 @@ type Session = {
   turnStartedAt?: number
   running?: AbortController
   activeTool?: string
-  approval?: { description: string; answer: (accepted: boolean) => void }
+  approval?: { description: string; details?: ApprovalDetails; answer: (accepted: boolean) => void }
 }
 
 export function createHarnessSession() {
@@ -58,12 +59,16 @@ export function createHarnessSession() {
 }
 export type SessionStore = ReturnType<typeof createHarnessSession>
 
-export function requestApproval(store: SessionStore, description: string): Promise<boolean> {
+export function requestApproval(
+  store: SessionStore,
+  description: string,
+  details?: ApprovalDetails
+): Promise<boolean> {
   return new Promise((resolve) => {
     const answer = (accepted: boolean): void => {
       store.setState({ approval: undefined })
       resolve(accepted)
     }
-    store.setState({ approval: { description, answer } })
+    store.setState({ approval: { description, details, answer } })
   })
 }

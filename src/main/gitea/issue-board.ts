@@ -191,7 +191,7 @@ export async function boardSnapshot(
 
 export async function boardTimeline(
   auth: BoardCredentials,
-  item: GiteaIssue
+  item: Pick<GiteaIssue, 'repo' | 'number'>
 ): Promise<GiteaTimeline> {
   const path = `/repos/${repoPath(item.repo)}/issues/${item.number}`
   let commentsOnly = false

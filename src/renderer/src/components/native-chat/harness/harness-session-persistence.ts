@@ -66,6 +66,11 @@ export async function renameHarnessSessionTitle(args: {
   return updated.title
 }
 
+export async function setAgentTitle(sessionId: string, store: SessionStore, title: string) {
+  const next = await renameHarnessSessionTitle({ sessionId, store, title, source: 'agent' })
+  return next ? `标题已更新为：${next}` : '标题不能为空'
+}
+
 type SessionOwner = {
   sessionId: string
   store: SessionStore

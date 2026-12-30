@@ -257,7 +257,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
           <WorktreeLinkedItemsField
             key={`${worktreeId}:${isOpen}`}
             items={task.otherItems}
-            onItemsChange={(next) => setItems(workflow?.issue ? [...next, workflow.issue] : next)}
+            onItemsChange={(next) => setItems(workflow ? [...next, ...workflow.issues] : next)}
             onSave={handleSave}
             repo={repo}
             workspace={worktree}

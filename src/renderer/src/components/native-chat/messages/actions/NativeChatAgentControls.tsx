@@ -8,6 +8,7 @@ import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { formatNativeChatDuration } from '../../../../../../shared/native-chat/transcript/turns/native-chat-duration'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 // Row actions sit a step paler than faint text (about 3:1), so they read as chrome under the reply.
@@ -83,7 +84,9 @@ export function NativeChatAgentControls({
       <NativeChatMessageTimestamp timestamp={timestamp} />
       {responseTiming && (
         <span className="text-xs whitespace-nowrap text-chat-foreground-faint tabular-nums">
-          {(responseTiming.elapsedMs / 1000).toFixed(1)}s
+          {responseTiming.elapsedMs < 60_000
+            ? `${(responseTiming.elapsedMs / 1000).toFixed(1)}s`
+            : formatNativeChatDuration(responseTiming.elapsedMs / 1000, t)}
           {responseTiming.tokensPerSecond != null &&
             ` · ${responseTiming.tokensPerSecond.toFixed(1)} token/s`}
         </span>

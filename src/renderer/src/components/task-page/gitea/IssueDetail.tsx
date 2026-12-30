@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { Badge } from '@/components/ui/badge'
-import { CommentMarkdownAsync } from '@/components/comment-markdown/comment-markdown-lazy'
+import { IssueDiscussion, issueEventLabels } from './IssueDiscussion'
 import { IssueLabels } from './IssueLabels'
 import { IssueWorktrees, type useIssueWorktrees } from './IssueWorktrees'
 import { IssueLabelMenu } from './IssueLabelMenu'
@@ -61,13 +61,7 @@ export function IssueDetail({
   const names = stageNames(t)
   const stageLabel = t('myHarness.board.stage', 'Board stage')
   const date = (at: number) => new Date(at).toLocaleString(locale)
-  const eventLabels: Record<string, string> = {
-    comment: t('myHarness.board.comment', 'Comment'),
-    label: t('myHarness.board.label', 'Label'),
-    assignees: t('myHarness.board.assignees', 'Assignees'),
-    close: t('myHarness.board.closed', 'Closed'),
-    reopen: t('myHarness.board.reopen', 'Reopened')
-  }
+  const eventLabels = issueEventLabels(t)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'labels' | 'discussion'>()
@@ -98,22 +92,6 @@ export function IssueDetail({
       setBusy(false)
     }
   }
-  function markdown(content: string) {
-    return (
-      <CommentMarkdownAsync
-        variant="document"
-        className="select-text"
-        content={content}
-        linkQualifiedGitHubReferences={false}
-        onLinkClick={(event, href) => {
-          event.preventDefault()
-          if (href && URL.canParse(href, issue.url)) {
-            openAppHttpLink(new URL(href, issue.url).href, { event })
-          }
-        }}
-      />
-    )
-  }
   return (
     <RailPageScroll className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
       <div className="rail-page-row-gutter mx-auto max-w-6xl space-y-5 py-5 text-sm wrap-anywhere">
@@ -142,39 +120,7 @@ export function IssueDetail({
         </header>
         <div className="grid items-start gap-6 @min-[48rem]/rail-page:grid-cols-[minmax(0,1fr)_16rem]">
           <section className="min-w-0 space-y-4">
-            {issue.body && (
-              <div className="rounded-xl border bg-card p-4 text-card-foreground">
-                {markdown(issue.body)}
-              </div>
-            )}
-            <h3 className="font-semibold">{t('myHarness.board.timeline', 'Activity')}</h3>
-            {timeline === undefined ? (
-              <DelayedLoadingStatus label={t('myHarness.board.reading', 'Loading activity…')} />
-            ) : timeline === null ? (
-              <Button size="sm" variant="outline" onClick={retry}>
-                {t('myHarness.board.retry', 'Retry loading activity')}
-              </Button>
-            ) : (
-              timeline.events.map((entry, index) =>
-                entry.type === 'comment' ? (
-                  <article
-                    key={index}
-                    className="overflow-hidden rounded-xl border bg-card text-card-foreground"
-                  >
-                    <header className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs">
-                      <strong>{entry.actor}</strong>
-                      <span className="text-muted-foreground">{date(entry.at)}</span>
-                    </header>
-                    <div className="p-4">{markdown(entry.text)}</div>
-                  </article>
-                ) : (
-                  <p key={index} className="border-l-2 pl-3 text-xs text-muted-foreground">
-                    {entry.actor} · {eventLabels[entry.type] ?? entry.type} {entry.text} ·{' '}
-                    {date(entry.at)}
-                  </p>
-                )
-              )
-            )}
+            <IssueDiscussion issue={issue} timeline={timeline} retry={retry} />
             <form
               className="space-y-3 border-t pt-4"
               onSubmit={(event) => {

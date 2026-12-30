@@ -8,6 +8,7 @@ import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/prox
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
+import { registerLazyGiteaBoardHandlers } from '../ipc/lazy-gitea-board'
 import { registerHarness } from '../ipc/lazy-harness'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
@@ -136,6 +137,7 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   registerHarness()
+  registerLazyGiteaBoardHandlers()
   registerLazyDocPreviewGrantHandlers()
   configureBrowserHubStartup({
     orcaProfileId: profile.profile.id,

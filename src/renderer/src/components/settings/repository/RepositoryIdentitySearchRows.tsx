@@ -13,6 +13,7 @@ import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
+import { RepositoryWorkflow } from './RepositoryWorkflow'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
@@ -110,6 +111,18 @@ export function RepositoryIdentitySearchRows(
         updateRepo={updateSelectedRepo}
         forceVisible={forceVisible}
       />
+      <SearchableSetting
+        title="Finch 工作流"
+        description="仓库权限、任务默认值与目标分支"
+        forceVisible={forceVisible}
+        className="space-y-2 py-3"
+      >
+        <RepositoryWorkflow
+          key={JSON.stringify([repo.id, props.selectedHostId])}
+          repo={repo}
+          hostId={props.selectedHostId}
+        />
+      </SearchableSetting>
       <RepositoryBrowserProfileSection
         repo={repo}
         updateRepo={updateSelectedRepo}

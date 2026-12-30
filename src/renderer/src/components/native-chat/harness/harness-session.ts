@@ -13,7 +13,7 @@ import {
   recoverHarnessTurn,
   sessionPayload,
   syncOpenHarnessTabTitles,
-  renameHarnessSessionTitle,
+  setAgentTitle,
   summarizeFirstMessageTitle
 } from './harness-session-persistence'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -107,7 +107,7 @@ export async function sendTurn(
       sessionId
     )
     const { workflow, localWorkspace } = context
-    const execute = async ({ call, sequence }: Extract<FinchEvent, { type: 'tool' }>) => {
+    const execute = async ({ call, sequence, vision }: Extract<FinchEvent, { type: 'tool' }>) => {
       const tool = call.function.name
       const toolStart = performance.now()
       const result: FinchToolResult = { content: '', status: 'ok', approvalMs: 0 }
@@ -118,15 +118,7 @@ export async function sendTurn(
           files,
           enabled,
           permissionMode: permission,
-          onSetTitle: async (title) => {
-            const next = await renameHarnessSessionTitle({
-              sessionId,
-              title,
-              source: 'agent',
-              store
-            })
-            return next ? `标题已更新为：${next}` : '标题不能为空'
-          },
+          onSetTitle: (title) => setAgentTitle(sessionId, store, title),
           project: (args, approve) =>
             executeProjectTool({
               args,
@@ -151,6 +143,12 @@ export async function sendTurn(
               worktree,
               repos,
               workflow,
+              config,
+              enabled,
+              vision,
+              onImage: (image) => {
+                result.issueImage = image
+              },
               files,
               signal,
               approve
@@ -160,11 +158,11 @@ export async function sendTurn(
             const protectedPaths = protectedProjectPaths(worktree)
             return api.shell({ ...request, requestId: shellRequestId, command, protectedPaths })
           },
-          approve: async (description) => {
+          approve: async (description, details) => {
             signal.throwIfAborted()
             const wait = performance.now()
             update({ live: { phase: 'approval', tool, startedAt: wait } })
-            const accepted = await requestApproval(store, description)
+            const accepted = await requestApproval(store, description, details)
             result.approvalMs += performance.now() - wait
             if (!accepted) {
               result.status = 'denied'

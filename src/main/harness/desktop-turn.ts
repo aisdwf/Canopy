@@ -48,7 +48,7 @@ export async function desktopTurn(
       sender.send('harness:turn', request.requestId, event)
     }
   }
-  const execute = async (call: HarnessCall) => {
+  const execute = async (call: HarnessCall, vision: boolean) => {
     signal.throwIfAborted()
     const { promise, resolve, reject } = Promise.withResolvers<FinchToolResult>()
     const abort = () => reject(signal.reason)
@@ -56,7 +56,7 @@ export async function desktopTurn(
     sequence++
     tools.set(id, { sequence, resolve })
     try {
-      emit({ type: 'tool', sequence, call })
+      emit({ type: 'tool', sequence, call, vision })
       return await promise
     } finally {
       tools.delete(id)

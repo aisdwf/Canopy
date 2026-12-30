@@ -52,7 +52,16 @@ export function usesQwen38(model: Pick<HarnessModel, 'model' | 'profile'>): bool
   return /(?:^|[^a-z0-9])qwen[\s./:_-]*3[._-]?8[\s./:_-]*27b(?:$|[^a-z0-9])/i.test(model.model)
 }
 
-export const workflowTools = ['set_task_stage', 'get_issue', 'update_issue', 'prepare_pr'] as const
+export const workflowTools = [
+  'set_task_stage',
+  'search_issues',
+  'get_issue',
+  'discuss_issue',
+  'update_issue',
+  'create_issue',
+  'prepare_pr',
+  'create_pr'
+] as const
 export type WorkflowTool = (typeof workflowTools)[number]
 export type SessionTool = HarnessTool | WorkflowTool | 'svn' | 'set_title' | 'project'
 export const sessionTools = [...harnessTools, 'svn', ...workflowTools, 'set_title'] as const
@@ -85,7 +94,7 @@ export type HarnessWorkflow = {
   tools: WorkflowTool[]
   instructions?: string
   stage: string
-  issue?: string
+  issues?: string[]
   repositories: {
     directory: string
     branch: string
@@ -95,7 +104,7 @@ export type HarnessWorkflow = {
     pr: boolean
     test: string
     main: string
-    issue?: string
+    issues?: string[]
     instructions?: string
   }[]
 }
@@ -104,6 +113,7 @@ export type HarnessCapabilities = {
   contextWindow?: number
   reasoningLevels?: string[]
   toolCall?: boolean
+  vision?: boolean
 }
 
 export type HarnessModel = HarnessCapabilities & {
@@ -122,6 +132,7 @@ export type HarnessModel = HarnessCapabilities & {
 
 export type HarnessConfig = {
   defaultPermission?: HarnessPermissionMode
+  crossProjectWrites?: boolean
   revision: string
   models: HarnessModel[]
   tools: SessionTool[]
@@ -206,6 +217,7 @@ export type HarnessRequest = {
   workspace: string
   svnWorkingCopy?: boolean
   workflow?: HarnessWorkflow
+  issueImage?: string
   branch?: string
   instructions?: { name: string; content: string }
   localWorkspace: boolean

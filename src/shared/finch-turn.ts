@@ -20,6 +20,7 @@ export type FinchToolResult = {
   content: string
   status: 'ok' | 'denied' | 'error' | 'cancelled'
   approvalMs: number
+  issueImage?: string
   stage?: string
   project?: HarnessRequest['project']
 }
@@ -28,7 +29,7 @@ export type FinchEvent =
   | { type: 'started' }
   | { type: 'waiting' }
   | { type: 'delta'; text: string; phase?: HarnessPhase }
-  | { type: 'tool'; sequence: number; call: HarnessCall }
+  | { type: 'tool'; sequence: number; call: HarnessCall; vision: boolean }
   | {
       type: 'step'
       step: HarnessStep

@@ -20,6 +20,8 @@ import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-cras
 import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
 import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-vm-handlers'
+import { registerLazyAiVaultHandlers } from '../ai-vault/lazy-ai-vault-handlers'
+import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
@@ -216,6 +218,18 @@ export async function registerCoreHandlers(
         return (await lifecycleOptions.ensurePluginsInitialized()) ?? undefined
       }
       return undefined
+    })
+    registerLazyAiVaultHandlers({
+      ensureStructuredSessionOwnership: async () => {
+        const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
+          await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
+        return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+          runtime.ensureStructuredAgentSessionHost()
+        )
+      },
+      getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
+      getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
+      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()
     registerLazyNativeChatFrameCaptureHandler()

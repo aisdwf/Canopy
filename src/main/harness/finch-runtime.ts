@@ -23,7 +23,7 @@ export type FinchHost = {
   tools: SessionTool[]
   signal: AbortSignal
   emit: (event: FinchEvent) => void
-  execute: (call: HarnessCall) => Promise<FinchToolResult>
+  execute: (call: HarnessCall, vision: boolean) => Promise<FinchToolResult>
   checkpoint: (session: HarnessSessionSaveInput) => Promise<void>
   checkConfig?: () => Promise<void>
 }
@@ -92,7 +92,11 @@ async function toolResult(
     if (!enabled.includes(call.function.name)) {
       throw new Error('Tool disabled or unknown')
     }
-    const result = await host.execute(call)
+    const vision = host.model.vision === true && !context.issueImage
+    const result = await host.execute(call, vision)
+    if (vision && result.issueImage && result.status === 'ok') {
+      context.issueImage = result.issueImage
+    }
     if (context.workflow && result.stage) {
       context.workflow.stage = result.stage
     }
@@ -163,6 +167,7 @@ export async function runFinchTurn(turn: FinchTurn, host: FinchHost): Promise<vo
         signal,
         (text, phase) => emit({ type: 'delta', text, phase })
       )
+      context.issueImage = undefined
       signal.throwIfAborted()
       if ((finishWithResults || enabled.length === 0) && response.tool_calls?.length) {
         throw new Error('Model requested tools after they were disabled')

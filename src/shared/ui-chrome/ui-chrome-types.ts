@@ -99,6 +99,7 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'explorer',
   'search',
   'vault',
+  'gitea-issue',
   'finch-context',
   'workspaces',
   'pr-checks',

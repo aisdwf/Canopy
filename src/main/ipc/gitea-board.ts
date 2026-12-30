@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { boardConnectionPath, connection } from '../gitea/board-connection'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import type { GiteaIssue } from '../../shared/source-control/gitea-board'
+import { parseGiteaReference } from '../../shared/source-control/gitea-workflow'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 import {
   boardCredentials,
@@ -19,6 +22,7 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
   const path = boardConnectionPath()
   let session: Session | undefined
   let generation = 0
+  let account: { auth: BoardCredentials; version: string; login: string } | undefined
 
   function current(scope: string): Session {
     if (!session || session.scope !== scope) {
@@ -27,11 +31,80 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
     return session
   }
 
-  ipc.handle('giteaBoard:issue', async (event, action: unknown, scope?: string) => {
+  async function requireBoardWindow(event: Electron.IpcMainInvokeEvent) {
     const { isFullTrustWindowSender } = await import('../window/app-window-registry')
     if (!isFullTrustWindowSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Untrusted sender')
     }
+  }
+
+  function connectionChanged() {
+    generation++
+    account = undefined
+    session = undefined
+    sendToAllFullWindows('giteaBoard:connectionChanged')
+  }
+
+  function requireGeneration(version: number) {
+    if (version !== generation) {
+      throw new Error('Gitea connection changed')
+    }
+  }
+
+  async function boardAuth(event: Electron.IpcMainInvokeEvent, version: number) {
+    await requireBoardWindow(event)
+    const { auth } = await inCredentialFileOrder(path, () => connection(path))
+    requireGeneration(version)
+    if (!auth) {
+      throw new Error('Gitea is not configured')
+    }
+    return auth
+  }
+
+  async function activeAccount(event: Electron.IpcMainInvokeEvent) {
+    const before = generation
+    const auth = await boardAuth(event, before)
+    if (
+      !account ||
+      account.auth.apiBaseUrl !== auth.apiBaseUrl ||
+      account.auth.token !== auth.token
+    ) {
+      const login = await boardLogin(auth)
+      requireGeneration(before)
+      account = { auth, version: randomUUID(), login }
+    }
+    return account
+  }
+  ipc.handle('giteaBoard:account', async (event) => {
+    const { auth, login, version } = await activeAccount(event)
+    return { apiBaseUrl: auth.apiBaseUrl, login, version }
+  })
+  ipc.handle('giteaBoard:finch', async (event, version: string, request: unknown) => {
+    const { runFinchGitea } = await import('../gitea/finch')
+    const active = await activeAccount(event)
+    if (active.version !== version) {
+      throw new Error('Gitea 账号已切换，请重新确认')
+    }
+    return runFinchGitea(active.auth, request)
+  })
+  ipc.handle('giteaBoard:preview', async (event, url: string) => {
+    const version = generation
+    const auth = await boardAuth(event, version)
+    // A linked issue may be outside the board's assigned/created filters.
+    const { runIssueAction } = await import('../gitea/workflow')
+    const issue = await runIssueAction(auth, { issue: url })
+    requireGeneration(version)
+    return { issue, generation: version }
+  })
+  ipc.handle('giteaBoard:previewTimeline', async (event, url: string, version: number) => {
+    const auth = await boardAuth(event, version)
+    const ref = parseGiteaReference(url, auth.apiBaseUrl)
+    const timeline = await boardTimeline(auth, ref)
+    requireGeneration(version)
+    return timeline
+  })
+  ipc.handle('giteaBoard:issue', async (event, action: unknown, scope?: string) => {
+    await requireBoardWindow(event)
     const { auth } =
       scope === undefined
         ? await inCredentialFileOrder(path, () => connection(path))
@@ -58,15 +131,13 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
         ? await store.encryptStringAsync(json)
         : store.encryptString(json)
       await stageCredentialFile(path, data, { createDirectory: true, durable: true })
-      generation++
-      session = undefined
+      connectionChanged()
     })
   )
   ipc.handle('giteaBoard:disconnect', () =>
     inCredentialFileOrder(path, async () => {
       await rm(path, { force: true })
-      generation++
-      session = undefined
+      connectionChanged()
     })
   )
   ipc.handle('giteaBoard:load', async () => {
@@ -78,9 +149,7 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
       throw new Error('Gitea is not configured')
     }
     const snapshot = await boardSnapshot(auth)
-    if (version !== generation) {
-      throw new Error('Gitea connection changed')
-    }
+    requireGeneration(version)
     session = {
       auth,
       scope: snapshot.scope,

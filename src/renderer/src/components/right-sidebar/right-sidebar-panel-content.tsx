@@ -9,7 +9,9 @@ import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-lo
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
 import type { SvnWorkspace } from './svn/use-svn-workspace'
+import type { RightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
 
+const LinkedIssue = lazy(() => import('../task-page/gitea/LinkedIssuePreview'))
 const FinchContext = lazy(() => import('../native-chat/usage/FinchContext'))
 const SvnPanel = lazy(() => import('./svn/SvnBoard'))
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
@@ -76,6 +78,7 @@ function ExplorerPanel({
 }
 
 type RightSidebarPanelContentProps = {
+  linkedIssues?: RightSidebarActivityItems['linkedIssues']
   svnWorkspace?: SvnWorkspace
   effectiveTab: ActiveRightSidebarTab
   tabTitle: string | undefined
@@ -85,6 +88,7 @@ type RightSidebarPanelContentProps = {
 }
 
 export function RightSidebarPanelContent({
+  linkedIssues,
   svnWorkspace,
   effectiveTab,
   tabTitle,
@@ -124,6 +128,13 @@ export function RightSidebarPanelContent({
         <PortsPanel.WithFallback
           {...loading}
           isVisible={rightSidebarOpen && effectiveTab === 'ports'}
+        />
+      )}
+      {effectiveTab === 'gitea-issue' && rightSidebarOpen && linkedIssues && (
+        <LinkedIssue.WithFallback
+          key={linkedIssues.workspaceKey}
+          issues={linkedIssues.items}
+          {...loading}
         />
       )}
       {effectiveTab === 'finch-context' && rightSidebarOpen && (

@@ -47,6 +47,7 @@ export function syncGatewayModels(
       ...item,
       reasoningLevels: caps.reasoningLevels,
       toolCall: caps.toolCall,
+      vision: caps.vision,
       contextWindow: item.contextWindow ?? caps.contextWindow
     }
     return { ...next, thinking: resolveThinking(next) }

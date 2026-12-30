@@ -32,6 +32,7 @@ import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
+  fields?: [string, string][]
   /** Names this prompt within its chat tab, so a released chat returns with its detail as the reader left it. */
   memoryKey?: string
   /** Deliver the option's transport-specific response token. */
@@ -64,6 +65,7 @@ export type NativeChatApprovalCardProps = {
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
 export function NativeChatApprovalCard({
   approval,
+  fields,
   memoryKey,
   onChoose,
   onCancel,
@@ -110,6 +112,7 @@ export function NativeChatApprovalCard({
     showsToggle: showsQuietDetailToggle
   } = useNativeChatApprovalQuietDetail(approval, quiet, memoryKey)
   const hasContext = Boolean(
+    fields ||
     countdown ||
     approval.description ||
     approval.decisionReason ||
@@ -220,6 +223,21 @@ export function NativeChatApprovalCard({
                   contentId={contentId}
                   contentRef={contentRef}
                 >
+                  {fields && (
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+                      {fields.map(([label, value]) => (
+                        <div key={label} className="contents">
+                          <dt>{label}</dt>
+                          <dd
+                            className="whitespace-pre-wrap break-words text-foreground"
+                            dir="auto"
+                          >
+                            {value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                   <NativeChatApprovalRequest
                     approval={approval}
                     url={url}
