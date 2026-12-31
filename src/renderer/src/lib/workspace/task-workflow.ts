@@ -120,16 +120,22 @@ export function saveRepoWorkflow(draft: WorkflowDraft) {
   }
   localStorage.setItem(draft.key, JSON.stringify(policySchema.parse(draft.policy)))
 }
-export async function applyCreatedWorkflow(worktree: Worktree, draft: WorkflowDraft) {
-  if (draft.issues.length) {
+export async function attachWorkflowIssues(worktree: Worktree, issues: WorkspaceAttachment[]) {
+  if (issues.length) {
     const previous = getWorkspaceAttachments(worktree)
     const result = await appStoreActions.updateWorktreeMeta(
       worktree.id,
       {
         linkedItemsBase: previous,
         linkedItems: [
-          ...previous.filter((item) => !draft.issues.some((issue) => issue.url === item.url)),
-          ...draft.issues
+          ...previous,
+          ...issues.filter(
+            (issue) =>
+              !previous.some(
+                (item) =>
+                  isWorkflowIssue(item) && issue.url?.toLowerCase() === item.url?.toLowerCase()
+              )
+          )
         ]
       },
       { executionHostId: workflowHost(worktree) }

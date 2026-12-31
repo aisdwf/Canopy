@@ -102,6 +102,8 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  taskName?: string
+  namingSource?: string
   workflow?: WorktreeCreationRequest['workflow']
   onResetForNextCreate?: () => void
   onLegacyPreparationFailure?: (error: unknown) => void

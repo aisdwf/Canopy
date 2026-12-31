@@ -20,7 +20,27 @@ import { IssueLabels } from './IssueLabels'
 
 type Preview = Awaited<ReturnType<GiteaBoardApi['preview']>>
 
-export default function LinkedIssuePreview({ issues }: { issues: LinkedIssue[] }) {
+export default function LinkedIssuePreview({
+  issues,
+  manage
+}: {
+  issues: LinkedIssue[]
+  manage: () => void
+}) {
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 text-xs">
+        <span>关联 Issue · {issues.length}</span>
+        <Button size="xs" variant="outline" onClick={manage}>
+          {issues.length ? '管理关联' : '关联 Issue'}
+        </Button>
+      </div>
+      {issues.length > 0 && <IssuePreview issues={issues} />}
+    </>
+  )
+}
+
+function IssuePreview({ issues }: { issues: LinkedIssue[] }) {
   const [selected, setSelected] = useState(issues[0].url)
   const [revision, refresh] = useReducer((value: number) => value + 1, 0)
   const server = useAppStoreKey('settings', (settings) => settings?.giteaApiBaseUrl)

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { GitBranch, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import { workflowHost } from '@/lib/workspace/task-workflow'
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList
+} from '@/components/ui/command'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { attachWorkflowIssues, workflowHost } from '@/lib/workspace/task-workflow'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -16,7 +25,6 @@ import {
   isWorkflowIssue,
   issueAttachment
 } from '../../../../../shared/source-control/gitea-workflow'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
@@ -51,15 +59,10 @@ export function useIssueWorktrees() {
     appStoreActions.openModal('new-workspace-composer', {
       initialRepoId: repo?.id,
       initialWorkspaceTarget: repo ? getRepoWorkspaceCreationTargetHint(repo, setups) : undefined,
-      initialGiteaIssue: issueAttachment(issue),
-      prefilledName: getLinkedWorkItemWorkspaceName({
-        type: 'issue',
-        number: issue.number,
-        title: issue.title
-      }).seedName
+      initialGiteaIssue: issueAttachment(issue)
     })
   }
-  return { byUrl, create }
+  return { byUrl, create, worktrees, repos }
 }
 
 export function IssueWorktrees({
@@ -115,4 +118,86 @@ export function IssueWorktrees({
       </Button>
     )
   })
+}
+
+export function BindExistingWorktree({
+  issue,
+  links
+}: {
+  issue: GiteaIssue
+  links: ReturnType<typeof useIssueWorktrees>
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const attached = links.byUrl.get(issue.url.toLowerCase()) ?? []
+  async function bind(worktree: Worktree) {
+    if (busy) {
+      return
+    }
+    setBusy(true)
+    try {
+      await attachWorkflowIssues(worktree, [issueAttachment(issue)])
+      setOpen(false)
+    } catch (error) {
+      toast.error(String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="xs" variant="outline" disabled={busy}>
+          关联已有工作树
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="start">
+        <Command>
+          <CommandInput placeholder="搜索仓库、工作树或分支" />
+          <CommandList>
+            <CommandEmpty>没有可关联的工作树</CommandEmpty>
+            {open &&
+              links.worktrees.map((row) => {
+                if (
+                  row.isArchived ||
+                  row.unverified ||
+                  !row.branch ||
+                  isWorktreeRetiredByRemoval(row) ||
+                  attached.includes(row)
+                ) {
+                  return null
+                }
+                const host = workflowHost(row)
+                const repo = links.repos.find(
+                  (item) => item.id === row.repoId && getRepoExecutionHostId(item) === host
+                )
+                if (!repo || repo.kind === 'folder') {
+                  return null
+                }
+                const id = JSON.stringify([host, row.id])
+                const label = getWorktreeAttachmentLabel(row)
+                return (
+                  <CommandItem
+                    key={id}
+                    value={id}
+                    keywords={[repo.displayName, label, row.branch]}
+                    disabled={busy}
+                    onSelect={() => void bind(row)}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate">
+                        {repo.displayName} · {label}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {host} · {row.branch}
+                      </div>
+                    </div>
+                  </CommandItem>
+                )
+              })}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
 }

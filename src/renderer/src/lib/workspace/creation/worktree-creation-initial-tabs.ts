@@ -48,6 +48,9 @@ export function prepareCreatedWorktreeActivation({
   return {
     primaryTabId,
     options: {
+      ...(request.branchIntent === 'create-exact' && !request.agent
+        ? { navigationIntent: 'user-open' as const }
+        : {}),
       sidebarRevealBehavior: 'auto',
       ...onCreationHost,
       ...(windowStartup.agent !== null ? { agent: windowStartup.agent } : {}),

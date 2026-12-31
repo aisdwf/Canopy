@@ -1,3 +1,4 @@
+import type { TaskNameField } from './TaskNameField'
 import type RepoCombobox from '@/components/repo/RepoCombobox'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-host-setup-options'
@@ -107,6 +108,10 @@ export type NewWorkspaceComposerCardProps = {
   createDisabled: boolean
   projectError: string | null
   creating: boolean
+  taskNameField?: Omit<
+    React.ComponentProps<typeof TaskNameField>,
+    'inputId' | 'inputRef' | 'onEnter'
+  >
   workflowFields?: React.ReactNode
   onCreate: () => void
   note: string

@@ -21,6 +21,7 @@ import { runtimeTargetSupportsCapability } from '../../../../runtime/rpc/compati
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import {
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_CATEGORY_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
@@ -136,7 +137,17 @@ export function createCreateWorktree(
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')
         }
-        // The caller checked this host's capability; another await here would let the active parent drift.
+        if (
+          branchNameOverride === name &&
+          name.includes('/') &&
+          target.kind !== 'local' &&
+          !(await runtimeTargetSupportsCapability(
+            target,
+            WORKTREE_CREATE_CATEGORY_RUNTIME_CAPABILITY
+          ))
+        ) {
+          throw new Error('请更新远程主机上的 Canopy，以支持按类型创建工作树。')
+        }
         request.branchIntent = 'create-exact'
       } else if (options?.branchIntent) {
         const capability =

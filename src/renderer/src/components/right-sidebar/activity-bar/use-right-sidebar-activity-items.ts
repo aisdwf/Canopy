@@ -40,6 +40,7 @@ import { activityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
 import { ChartNoAxesCombined, CircleDot } from 'lucide-react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { openTaskWorkflow } from '@/lib/workspace/task-workflow'
 import { isWorkflowIssue } from '../../../../../shared/source-control/gitea-workflow'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -50,7 +51,7 @@ import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner
 export type LinkedIssue = { url: string; identifier: string; title?: string }
 
 export type RightSidebarActivityItems = {
-  linkedIssues?: { workspaceKey: string; items: LinkedIssue[] }
+  linkedIssues?: { workspaceKey: string; items: LinkedIssue[]; manage: () => void }
   svnWorkspace?: SvnWorkspace
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
@@ -108,13 +109,20 @@ export function useRightSidebarActivityItems({
   // Hide Git-only tabs for folder workspaces.
   const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const activeWorktree = useWorktreeById(activeWorktreeId, activeHostId ?? undefined)
+  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const linkedItems = activeWorktree?.linkedItems
   const linkedIssues = useMemo(() => {
-    if (bot || isWebClientLocation() || !linkedItems?.length) {
+    if (
+      bot ||
+      isWebClientLocation() ||
+      !activeWorktree ||
+      (!linkedItems?.some(isWorkflowIssue) &&
+        (!activeWorktree.branch || !activeRepo || isFolderRepo(activeRepo)))
+    ) {
       return undefined
     }
     const issues = new Map<string, LinkedIssue>()
-    for (const item of linkedItems) {
+    for (const item of linkedItems ?? []) {
       const url = item.url?.trim()
       if (isWorkflowIssue(item) && url && !issues.has(url)) {
         issues.set(url, {
@@ -124,14 +132,12 @@ export function useRightSidebarActivityItems({
         })
       }
     }
-    return issues.size
-      ? {
-          workspaceKey: JSON.stringify([activeHostId, activeWorktreeId]),
-          items: [...issues.values()]
-        }
-      : undefined
-  }, [activeHostId, activeWorktreeId, bot, linkedItems])
-  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
+    return {
+      workspaceKey: JSON.stringify([activeHostId, activeWorktreeId, activeWorktree.instanceId]),
+      items: [...issues.values()],
+      manage: () => openTaskWorkflow(activeWorktree)
+    }
+  }, [activeHostId, activeWorktreeId, activeWorktree, activeRepo, bot, linkedItems])
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
   const activeWorkspaceScope = parseWorkspaceKey(physicalActiveWorktreeId ?? '')
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'

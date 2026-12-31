@@ -160,14 +160,23 @@ export async function executeWorktreeCreation(
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
   if (preparedRequest.workflow) {
     try {
-      const { applyCreatedWorkflow } = await import('../task-workflow')
-      await applyCreatedWorkflow(
+      const { attachWorkflowIssues } = await import('../task-workflow')
+      await attachWorkflowIssues(
         { ...worktree, hostId: worktree.hostId ?? creationHostId },
-        preparedRequest.workflow
+        preparedRequest.workflow.issues
       )
     } catch (error) {
       const { toast } = await import('sonner')
-      toast.error('工作区已创建，工作流配置失败', { description: String(error) })
+      toast.error('工作树已创建，Issue 关联失败', {
+        description: String(error),
+        action: {
+          label: '管理关联',
+          onClick: async () => {
+            const { openTaskWorkflow } = await import('../task-workflow')
+            openTaskWorkflow({ ...worktree, hostId: worktree.hostId ?? creationHostId })
+          }
+        }
+      })
     }
   }
 

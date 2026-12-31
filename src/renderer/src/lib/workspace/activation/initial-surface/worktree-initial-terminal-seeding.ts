@@ -42,6 +42,7 @@ function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'wi
 
 export type GatedEmptyWorkspaceReseedIntent = {
   callerProvidesSurface: boolean
+  worktreeCreationId?: string
   seedUserDefaultSurface: boolean
   initialCwd?: string
   executionHostId?: ExecutionHostId
@@ -71,6 +72,8 @@ export function reseedGatedEmptyWorkspace(
     undefined,
     {
       reseedEmptiedWorkspace: true,
+      worktreeCreationId: intent.worktreeCreationId,
+      executionHostId,
       ...(initialCwd ? { initialCwd } : {}),
       ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {})
     }
@@ -243,6 +246,12 @@ export function ensureWorktreeHasInitialTerminal(
     !opts.initialCwd &&
     opts.activateCreatedTabs !== false
   ) {
+    if (opts.worktreeCreationId && canOpenDefaultHarnessChat(worktreeId)) {
+      const tabId = openHarnessChat(worktreeId)
+      if (tabId) {
+        return tabId
+      }
+    }
     const defaultChat = openDefaultAgentChatInEmptyWorkspace(
       worktreeId,
       () =>
@@ -260,7 +269,7 @@ export function ensureWorktreeHasInitialTerminal(
     if (defaultChat) {
       return defaultChat.primaryTabId
     }
-    if (canOpenDefaultHarnessChat(worktreeId)) {
+    if (!opts.worktreeCreationId && canOpenDefaultHarnessChat(worktreeId)) {
       const finchTabId = openHarnessChat(worktreeId)
       if (finchTabId) {
         return finchTabId

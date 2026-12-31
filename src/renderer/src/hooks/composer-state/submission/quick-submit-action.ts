@@ -96,13 +96,15 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         return
       }
 
-      const workspaceNameSeed = getWorkspaceSeedName({
-        explicitName: name,
-        prompt: '',
-        linkedIssueNumber: options?.workflow?.issues[0]?.number ?? parsedLinkedIssueNumber,
-        linkedPR,
-        fallbackName: fallbackCreatureName
-      })
+      const workspaceNameSeed =
+        options?.taskName ??
+        getWorkspaceSeedName({
+          explicitName: name,
+          prompt: '',
+          linkedIssueNumber: parsedLinkedIssueNumber,
+          linkedPR,
+          fallbackName: fallbackCreatureName
+        })
 
       if (!repoId || !selectedRepo) {
         showProjectRequiredError()
@@ -215,9 +217,12 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
             }
           }
           useAppStore.getState().openModal('new-workspace-composer', {
-            prefilledName: name,
+            prefilledName: options?.taskName ?? name,
             initialRepoId: repoId,
             workflow: options?.workflow,
+            initialGiteaIssue: options?.workflow?.issues.find(
+              (issue) => issue.url === options.namingSource
+            ),
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
             ...(parentBranchPrefill
               ? {

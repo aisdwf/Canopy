@@ -36,7 +36,9 @@ export function gateAndReseedEmptyWorkspace(
       return
     }
     const awaitsDetection =
-      intent.seedUserDefaultSurface && emptyWorkspaceDefaultChatAwaitsDetection(workspaceKey)
+      intent.seedUserDefaultSurface &&
+      !intent.worktreeCreationId &&
+      emptyWorkspaceDefaultChatAwaitsDetection(workspaceKey)
     if (!awaitsDetection && !isEmptyWorkspaceDefaultSurfacePending(workspaceKey)) {
       reseedGatedEmptyWorkspace(workspaceKey, intent)
       return

@@ -246,6 +246,7 @@
     "deny": "Deny",
     "allow": "Allow once",
     "chatSettings": "Chat",
+    "worktreeName": "Type a name",
     "workspaceSearch": "Type a name or search branches",
     "worktreeBase": "Base",
     "context": "Context usage",

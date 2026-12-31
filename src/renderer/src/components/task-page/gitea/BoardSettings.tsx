@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { useTranslate } from '@/i18n/use-translate'
 import type { GiteaConnection } from '../../../../../shared/source-control/gitea-board'
 import type { Preferences } from './board-model'
+import { BoardRepositoryList, useRepositoryPrefixes } from './BoardRepositoryList'
 import { useBoardStorage } from './use-board-data'
 
 export function ConnectionForm({
@@ -153,6 +154,7 @@ export function BoardPreferences({
   onClose: () => void
 }) {
   const t = useTranslate()
+  const { aliases, prefixError, onPrefix, savePrefixes } = useRepositoryPrefixes(scope)
   const [repos, setRepos] = useState(prefs.repos)
   const [choices, setChoices] = useState([...new Set([...repositories, ...repos])].sort())
   const [query, setQuery] = useState('')
@@ -188,6 +190,9 @@ export function BoardPreferences({
           className="scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-5 text-sm"
           onSubmit={(e) => {
             e.preventDefault()
+            if (!savePrefixes()) {
+              return
+            }
             const values = new FormData(e.currentTarget)
             onSave({
               ...prefs,
@@ -243,24 +248,15 @@ export function BoardPreferences({
               {t('myHarness.board.resetRepos', 'Clear selection')} ({repos.length})
             </Button>
           </div>
-          <div className="scrollbar-sleek max-h-64 shrink-0 overflow-y-auto">
-            {choices
-              .filter((name) => name.toLowerCase().includes(query.toLowerCase()))
-              .map((name) => (
-                <label
-                  key={name}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent"
-                >
-                  <Checkbox
-                    checked={repos.includes(name)}
-                    onCheckedChange={(checked) =>
-                      setRepos(checked ? [...repos, name] : repos.filter((repo) => repo !== name))
-                    }
-                  />
-                  <span className="wrap-anywhere">{name}</span>
-                </label>
-              ))}
-          </div>
+          <BoardRepositoryList
+            choices={choices}
+            query={query}
+            repos={repos}
+            setRepos={setRepos}
+            aliases={aliases}
+            prefixError={prefixError}
+            onPrefix={onPrefix}
+          />
           <label className="space-y-2 border-t pt-4">
             <span className="font-medium">
               {t('myHarness.board.doneLabels', 'Completion labels')}

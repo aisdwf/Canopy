@@ -1,3 +1,4 @@
+import { TaskNameField } from './TaskNameField'
 import React, { useId } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import SmartWorkspaceNameField from '@/components/new-workspace/SmartWorkspaceNameField'
@@ -10,6 +11,7 @@ import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-car
 
 type NewWorkspaceComposerNameSectionProps = Pick<
   NewWorkspaceComposerCardProps,
+  | 'taskNameField'
   | 'nameInputRef'
   | 'eligibleRepos'
   | 'selectedRepo'
@@ -52,6 +54,7 @@ type NewWorkspaceComposerNameSectionProps = Pick<
 }
 
 export function NewWorkspaceComposerNameSection({
+  taskNameField,
   nameInputRef,
   eligibleRepos,
   selectedRepo,
@@ -112,9 +115,11 @@ export function NewWorkspaceComposerNameSection({
           {!textOnly || smartNameSelection
             ? t('auto.components.NewWorkspaceComposerCard.ac3748dcda', 'Create From')
             : t('auto.components.NewWorkspaceComposerCard.0ee17638fe', 'Workspace name')}{' '}
-          <span className="text-muted-foreground/70">
-            {t('auto.components.NewWorkspaceComposerCard.0c5d6a479c', '[Optional]')}
-          </span>
+          {!taskNameField && (
+            <span className="text-muted-foreground/70">
+              {t('auto.components.NewWorkspaceComposerCard.0c5d6a479c', '[Optional]')}
+            </span>
+          )}
         </label>
         {showBaseRefPicker && onBaseBranchChange ? (
           <div className="flex min-w-0 items-center gap-1.5">
@@ -131,39 +136,49 @@ export function NewWorkspaceComposerNameSection({
           </div>
         ) : null}
       </div>
-      <SmartWorkspaceNameField
-        inputId={inputId}
-        inputRef={nameInputRef}
-        repos={eligibleRepos}
-        selectedRepo={selectedRepo}
-        repoId={repoId}
-        onRepoChange={onRepoChange}
-        value={name}
-        onValueChange={onNameValueChange}
-        onGitHubItemSelect={onSmartGitHubItemSelect}
-        onGitLabItemSelect={onSmartGitLabItemSelect}
-        onBranchSelect={onSmartBranchSelect}
-        onLinearIssueSelect={onSmartLinearIssueSelect}
-        onJiraIssueSelect={onSmartJiraIssueSelect}
-        onOpenJiraSettings={onOpenJiraSettings}
-        selectedSource={smartNameSelection}
-        onClearSelectedSource={onClearSmartNameSelection}
-        githubSourceContext={smartNameGitHubSourceContext}
-        jiraSourceContext={smartNameJiraSourceContext}
-        disabled={selectedRepoRequiresConnection}
-        disabledPlaceholder={t(
-          'auto.components.NewWorkspaceComposerCard.connectProjectFirst',
-          'Connect this project first'
-        )}
-        textOnly={textOnly}
-        branchesEnabled={branchesEnabled}
-        repoBackedSourcesDisabled={repoBackedSourcesDisabled}
-        repoBackedSearchRepos={repoBackedSearchRepos}
-        allowCrossRepoProjectAdd={allowSmartNameAddProject}
-        crossRepoSwitchTarget={smartNameRepoSwitchTarget}
-        onActiveSourceModeChange={onSmartNameModeChange}
-        onPlainEnter={onNamePlainEnter}
-      />
+      {taskNameField ? (
+        <TaskNameField
+          key={taskNameField.issue?.url ?? repoId}
+          {...taskNameField}
+          inputId={inputId}
+          inputRef={nameInputRef}
+          onEnter={onNamePlainEnter}
+        />
+      ) : (
+        <SmartWorkspaceNameField
+          inputId={inputId}
+          inputRef={nameInputRef}
+          repos={eligibleRepos}
+          selectedRepo={selectedRepo}
+          repoId={repoId}
+          onRepoChange={onRepoChange}
+          value={name}
+          onValueChange={onNameValueChange}
+          onGitHubItemSelect={onSmartGitHubItemSelect}
+          onGitLabItemSelect={onSmartGitLabItemSelect}
+          onBranchSelect={onSmartBranchSelect}
+          onLinearIssueSelect={onSmartLinearIssueSelect}
+          onJiraIssueSelect={onSmartJiraIssueSelect}
+          onOpenJiraSettings={onOpenJiraSettings}
+          selectedSource={smartNameSelection}
+          onClearSelectedSource={onClearSmartNameSelection}
+          githubSourceContext={smartNameGitHubSourceContext}
+          jiraSourceContext={smartNameJiraSourceContext}
+          disabled={selectedRepoRequiresConnection}
+          disabledPlaceholder={t(
+            'auto.components.NewWorkspaceComposerCard.connectProjectFirst',
+            'Connect this project first'
+          )}
+          textOnly={textOnly}
+          branchesEnabled={branchesEnabled}
+          repoBackedSourcesDisabled={repoBackedSourcesDisabled}
+          repoBackedSearchRepos={repoBackedSearchRepos}
+          allowCrossRepoProjectAdd={allowSmartNameAddProject}
+          crossRepoSwitchTarget={smartNameRepoSwitchTarget}
+          onActiveSourceModeChange={onSmartNameModeChange}
+          onPlainEnter={onNamePlainEnter}
+        />
+      )}
       {forkPushWarning ? (
         <p className="flex items-start gap-1.5 text-[11px] text-yellow-600 dark:text-yellow-500">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />

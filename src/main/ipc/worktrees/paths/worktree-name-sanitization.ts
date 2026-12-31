@@ -87,9 +87,11 @@ export function sanitizeWorktreeBranchName(
 export function sanitizeWorktreeCreateName(
   input: string,
   gitPlatform: NodeJS.Platform,
-  repo: Pick<Repo, 'path' | 'worktreeBasePath' | 'kind'>
+  repo: Pick<Repo, 'path' | 'worktreeBasePath' | 'kind'>,
+  exactBranch?: string
 ): string {
-  if (!input.includes('/') || !usesSiblingWorktreeLayout(repo)) {
+  const exactPath = exactBranch === input && repo.kind !== 'folder'
+  if (!input.includes('/') || (!exactPath && !usesSiblingWorktreeLayout(repo))) {
     return sanitizeWorktreeName(input, gitPlatform)
   }
   const parts = input.trim().split('/')
@@ -100,7 +102,11 @@ export function sanitizeWorktreeCreateName(
   ) {
     throw new Error('Use a worktree name or a single category/name, such as feature/login.')
   }
-  return parts.map((part) => sanitizeWorktreeName(part, gitPlatform)).join('/')
+  const name = parts.map((part) => sanitizeWorktreeName(part, gitPlatform)).join('/')
+  if (exactPath && (name !== input || name !== sanitizeWorktreeBranchName(input, gitPlatform))) {
+    throw new Error('Choose a name that is valid for both the worktree path and branch.')
+  }
+  return name
 }
 
 export function sanitizeWorktreeName(

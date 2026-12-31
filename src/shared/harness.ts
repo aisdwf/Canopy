@@ -212,7 +212,7 @@ export type HarnessRequest = {
   requestId: string
   thinking?: ThinkingMode
   finishWithResults?: boolean
-  summarizeTitle?: boolean
+  summarizeTitle?: boolean | 'worktree'
   revision: string
   modelId: string
   workspace: string

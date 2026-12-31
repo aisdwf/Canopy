@@ -5,7 +5,8 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
-import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
+import { openTaskWorkflow } from '@/lib/workspace/task-workflow'
+import { Bell, BellOff, CircleDot, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
@@ -205,6 +206,15 @@ export function WorktreeContextMenuPopup({
                     <Pencil className="size-3.5" />
                     {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
                   </DropdownMenuItem>
+                  {!folderWorkspaceId && repo?.kind !== 'folder' && (
+                    <DropdownMenuItem
+                      onSelect={() => openTaskWorkflow(worktree)}
+                      disabled={isDeleting}
+                    >
+                      <CircleDot className="size-3.5" />
+                      管理关联 Issue…
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
                     {worktree.isPinned ? (
                       <PinOff className="size-3.5" />

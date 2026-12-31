@@ -50,6 +50,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'onNameValueChange'
   | 'selectedRepoIsGit'
   | 'branchesEnabled'
+  | 'taskNameField'
   | 'canReuseSelectedBranch'
   | 'branchNameOverride'
   | 'onBranchNameOverrideChange'
@@ -94,6 +95,7 @@ export function NewWorkspaceComposerAdvancedSection({
   onNameValueChange,
   selectedRepoIsGit,
   branchesEnabled = true,
+  taskNameField,
   canReuseSelectedBranch,
   branchNameInputId,
   branchNameOverride,
@@ -185,7 +187,8 @@ export function NewWorkspaceComposerAdvancedSection({
   }
 
   const sparseEditorActive = sparseDraftState !== 'idle'
-  const branchEditable = selectedRepoIsGit && branchesEnabled && !canReuseSelectedBranch
+  const branchEditable =
+    selectedRepoIsGit && branchesEnabled && !taskNameField && !canReuseSelectedBranch
   const showSetupRow = setupControlsEnabled && Boolean(setupConfig)
   const showNestUnderRow = selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
   const showCheckoutRow = sparseControlsEnabled && selectedRepoIsGit

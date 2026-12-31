@@ -111,6 +111,9 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
   const hasExplicitTerminalWork = Boolean(
     startupOpt || result.setup || request.issueCommand || defaultTabs
   )
+  if (request.branchIntent === 'create-exact' && !request.agent && !hasExplicitTerminalWork) {
+    return null
+  }
   const callerProvidesSurface = request.agent !== null || setupIsOnlySurface
   let primaryTabId: string | null = null
   if (request.agent === null || hasExplicitTerminalWork) {

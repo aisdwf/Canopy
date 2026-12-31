@@ -15,7 +15,7 @@ import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { Badge } from '@/components/ui/badge'
 import { IssueDiscussion, issueEventLabels } from './IssueDiscussion'
 import { IssueLabels } from './IssueLabels'
-import { IssueWorktrees, type useIssueWorktrees } from './IssueWorktrees'
+import { BindExistingWorktree, IssueWorktrees, type useIssueWorktrees } from './IssueWorktrees'
 import { IssueLabelMenu } from './IssueLabelMenu'
 import type {
   IssueAction,
@@ -168,6 +168,7 @@ export function IssueDetail({
               <h3 className="font-semibold">{t('myHarness.board.worktree', 'Worktree')}</h3>
               <div className="flex flex-wrap">
                 <IssueWorktrees issue={issue} links={links} />
+                <BindExistingWorktree key={issue.url} issue={issue} links={links} />
               </div>
             </div>
             <section className="space-y-2 border-t pt-3">

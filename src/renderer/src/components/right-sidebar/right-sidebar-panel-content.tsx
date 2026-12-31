@@ -134,6 +134,7 @@ export function RightSidebarPanelContent({
         <LinkedIssue.WithFallback
           key={linkedIssues.workspaceKey}
           issues={linkedIssues.items}
+          manage={linkedIssues.manage}
           {...loading}
         />
       )}

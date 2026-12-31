@@ -66,7 +66,12 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   pathClaim: WorktreeCreatePathClaim
 }): Promise<RuntimeLocalWorktreeCreateCandidate> {
   const gitPlatform = getWorktreeNameGitPlatform(args.repo.path, args.localWorktreeGitOptions)
-  const sanitizedName = sanitizeWorktreeCreateName(args.request.name, gitPlatform, args.repo)
+  const sanitizedName = sanitizeWorktreeCreateName(
+    args.request.name,
+    gitPlatform,
+    args.repo,
+    args.request.branchIntent === 'create-exact' ? args.request.branchNameOverride : undefined
+  )
   const branchSafeName = sanitizeWorktreeBranchName(args.request.name, gitPlatform)
   let effectiveRequestedName = args.request.name
   let effectiveSanitizedName = sanitizedName

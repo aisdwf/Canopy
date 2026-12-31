@@ -133,6 +133,7 @@ export function activateAndRevealWorktreeWithOutcome(
     resumeSleepingAgentSessionsForWorktree(worktreeId)
   } else {
     gateAndReseedEmptyWorkspace(worktreeId, {
+      worktreeCreationId: opts?.worktreeCreationId,
       callerProvidesSurface: opts?.providesInitialSurface === true || structuredChatTab !== null,
       seedUserDefaultSurface,
       ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),

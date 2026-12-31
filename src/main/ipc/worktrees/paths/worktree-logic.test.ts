@@ -21,6 +21,18 @@ it('places categorized worktrees beside the configured checkout with Windows-saf
   expect(() => sanitizeWorktreeCreateName('../outside', 'win32', repo)).toThrow()
 })
 
+it('keeps the exact branch and checkout together under a nested workspace root', () => {
+  const repo = { path: 'D:/src/app' }
+  const settings = getWorktreePathSettings(repo, { workspaceDir: 'D:/tasks', nestWorkspaces: true })
+  const branch = 'bugfix/rt123-fix-session'
+  const name = sanitizeWorktreeCreateName(branch, 'win32', repo, branch)
+  expect(computeWorktreePath(name, repo.path, settings)).toBe(
+    'D:\\tasks\\app\\bugfix\\rt123-fix-session'
+  )
+  expect(() => sanitizeWorktreeCreateName('bugfix/CON', 'win32', repo, 'bugfix/CON')).toThrow()
+  expect(() => sanitizeWorktreeCreateName('../escape', 'win32', repo, '../escape')).toThrow()
+})
+
 describe('sanitizeWorktreeName', () => {
   it('preserves non-ASCII letters and numbers', () => {
     expect(sanitizeWorktreeName('中文')).toBe('中文')

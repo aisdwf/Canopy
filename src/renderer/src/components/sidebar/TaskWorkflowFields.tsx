@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { z } from 'zod'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,12 @@ import {
 } from '@/lib/workspace/task-workflow'
 import { isWorkflowIssue, issueAttachment } from '../../../../shared/source-control/gitea-workflow'
 import { errorMessage } from '../../../../shared/errors/error-message'
+
+const searchResult = z.object({
+  issues: z.array(
+    z.object({ repo: z.string(), number: z.number(), title: z.string(), url: z.string() })
+  )
+})
 
 const names: Record<Feature, string> = {
   prompt: '工作流提示词',
@@ -63,6 +70,8 @@ export function TaskWorkflowFields({
   disabled,
   git,
   creation,
+  namingSource,
+  onNamingSourceChange,
   open
 }: {
   draft: WorkflowDraft
@@ -70,29 +79,59 @@ export function TaskWorkflowFields({
   disabled?: boolean
   git: boolean
   creation?: boolean
+  namingSource?: string
+  onNamingSourceChange?: (url: string) => void
   open?: boolean
 }) {
   const mounted = useMountedRef()
   const [value, setValue] = useState('')
+  const [matches, setMatches] = useState<z.infer<typeof searchResult>['issues']>([])
+  const [replacing, setReplacing] = useState<WorkspaceAttachment>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const { policy, enabled, issues } = draft
   const available = features.filter((item) => item !== 'pr' || git)
   const blocked = disabled || loading
-  async function attach(input: string) {
+  const direct = /^https?:\/\//i.test(value.trim()) || /^\S+\/\S+#\d+$/.test(value.trim())
+  async function attach(input?: string) {
     setLoading(true)
     setError('')
     onChange({ ...draft, pending: true })
     try {
-      const result = await window.api.giteaBoard.issue({ issue: input })
+      const api = window.api.giteaBoard
+      if (!input && !direct) {
+        const { version } = await api.account()
+        const query = value.trim()
+        const args = /^#?\d+$/.test(query) ? { number: Number(query.replace('#', '')) } : { query }
+        const result = await api.finch(version, { action: 'search_issues', args })
+        if (!mounted.current) {
+          return
+        }
+        const rows = searchResult.parse(result.data).issues
+        setMatches(rows)
+        setError(rows.length ? '' : '未找到匹配的 Issue')
+        return
+      }
+      const { issue: result } = await api.preview(input ?? value.trim())
       if (!mounted.current) {
         return
       }
       const item = issueAttachment(result)
+      if (issues.some((old) => old.url?.toLowerCase() === item.url?.toLowerCase())) {
+        setError('已关联此 Issue')
+        return
+      }
       setValue('')
+      setMatches([])
+      setReplacing(undefined)
+      if (replacing && replacing.url === namingSource && item.url) {
+        onNamingSourceChange?.(item.url)
+      }
       onChange({
         ...draft,
-        issues: [...issues.filter((old) => old.url !== item.url), item],
+        issues: replacing
+          ? issues.map((old) => (old === replacing ? item : old))
+          : [...issues, item],
         pending: false
       })
     } catch (reason) {
@@ -115,6 +154,28 @@ export function TaskWorkflowFields({
               <span className="min-w-0 flex-1 truncate" title={issue.url}>
                 {issue.identifier} · {issue.title}
               </span>
+              {namingSource && issue.url && issues.length > 1 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={namingSource === issue.url ? 'secondary' : 'ghost'}
+                  aria-pressed={namingSource === issue.url}
+                  onClick={() => issue.url && onNamingSourceChange?.(issue.url)}
+                >
+                  {namingSource === issue.url ? '命名来源' : '用于命名'}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setReplacing(replacing === issue ? undefined : issue)
+                  setError('')
+                }}
+              >
+                {replacing === issue ? '取消更换' : '更换'}
+              </Button>
               <Button
                 type="button"
                 size="icon-sm"
@@ -122,6 +183,9 @@ export function TaskWorkflowFields({
                 aria-label="解除挂载"
                 onClick={() => {
                   setError('')
+                  if (replacing === issue) {
+                    setReplacing(undefined)
+                  }
                   onChange({ ...draft, issues: issues.filter((item) => item !== issue) })
                 }}
               >
@@ -135,10 +199,15 @@ export function TaskWorkflowFields({
         <Input
           aria-label="Gitea Issue"
           className="min-w-0 flex-1"
-          placeholder="Gitea Issue 链接或 owner/repo#123"
+          placeholder={
+            replacing
+              ? `更换 ${replacing.identifier}`
+              : '搜索标题、#编号，或粘贴链接、owner/repo#123'
+          }
           aria-invalid={!!error}
           value={value}
           onChange={(event) => {
+            setMatches([])
             setValue(event.target.value)
             setError('')
             onChange({ ...draft, pending: !!event.target.value.trim() })
@@ -148,7 +217,7 @@ export function TaskWorkflowFields({
               event.preventDefault()
               event.stopPropagation()
               if (value.trim()) {
-                void attach(value)
+                void attach()
               }
             }
           }}
@@ -158,11 +227,30 @@ export function TaskWorkflowFields({
           size="sm"
           variant="outline"
           disabled={!value.trim() || blocked}
-          onClick={() => void attach(value)}
+          onClick={() => void attach()}
         >
-          {loading && <Loader2 className="size-4 animate-spin" />}挂载
+          {loading && <Loader2 className="size-4 animate-spin" />}
+          {direct ? (replacing ? '更换' : '关联') : '搜索'}
         </Button>
       </div>
+      {matches.length > 0 && (
+        <div className="scrollbar-sleek max-h-40 overflow-y-auto">
+          {matches.map((item) => (
+            <Button
+              type="button"
+              key={item.url}
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start"
+              onClick={() => void attach(item.url)}
+            >
+              <span className="truncate">
+                {item.repo}#{item.number} · {item.title}
+              </span>
+            </Button>
+          ))}
+        </div>
+      )}
       {error && (
         <p role="alert" className="break-words text-destructive">
           {error}

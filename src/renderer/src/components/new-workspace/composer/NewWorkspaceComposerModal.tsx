@@ -1,9 +1,5 @@
-import {
-  workflowDraft,
-  repoKey,
-  validateWorkflow,
-  type WorkflowDraft
-} from '@/lib/workspace/task-workflow'
+import { workflowDraft, repoKey, type WorkflowDraft } from '@/lib/workspace/task-workflow'
+import { useTaskName } from './TaskNameField'
 import { TaskWorkflowFields } from '@/components/sidebar/TaskWorkflowFields'
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { reopenedBaseBranch } from './reopened-base-branch'
@@ -140,21 +136,35 @@ function QuickTabBody({
   const isFolderWorkspaceTarget =
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
     'project-group'
-  const needsRepo = Boolean(modalData.initialGiteaIssue && isFolderWorkspaceTarget)
   const [draft, setDraft] = React.useState<WorkflowDraft | undefined>(modalData.workflow)
-  const owner = {
-    repoId: cardProps.repoId,
-    hostId: cardProps.selectedRepoExecutionHostId ?? 'local'
-  } as const
+  const owner = React.useMemo(
+    () =>
+      ({
+        repoId: cardProps.repoId,
+        hostId: cardProps.selectedRepoExecutionHostId ?? 'local'
+      }) as const,
+    [cardProps.repoId, cardProps.selectedRepoExecutionHostId]
+  )
   const key = repoKey(owner)
-  if (draft && ((cardProps.selectedRepo && draft.key !== key) || isFolderWorkspaceTarget)) {
-    setDraft(undefined)
-  }
   const workflow =
     draft?.key === key
       ? draft
-      : workflowDraft(owner, modalData.initialGiteaIssue ? [modalData.initialGiteaIssue] : [])
+      : workflowDraft(
+          owner,
+          draft?.issues ?? (modalData.initialGiteaIssue ? [modalData.initialGiteaIssue] : [])
+        )
   const manualWorktree = cardProps.selectedRepoIsGit && !isFolderWorkspaceTarget
+  const needsRepo = !manualWorktree && workflow.issues.length > 0
+  const { taskName, field, source, setSourceUrl, resetName } = useTaskName({
+    enabled:
+      manualWorktree && !cardProps.smartNameSelection && !cardProps.selectedEphemeralVmRecipeId,
+    name: cardProps.name,
+    onChange: cardProps.onNameValueChange,
+    disabled: cardProps.creating || cardProps.selectedRepoRequiresConnection,
+    initialName: modalData.prefilledName,
+    initialSource: modalData.initialGiteaIssue?.url,
+    issues: workflow.issues
+  })
   const [baseResolvedFor, setBaseResolvedFor] = React.useState<string>()
   if (baseResolvedFor && (baseResolvedFor !== key || !manualWorktree)) {
     setBaseResolvedFor(undefined)
@@ -169,7 +179,11 @@ function QuickTabBody({
     !cardProps.selectedRepoRequiresConnection &&
     !cardProps.creating
   const createDisabled =
-    composerDisabled || needsRepo || preferMain || (!isFolderWorkspaceTarget && !!workflow.pending)
+    composerDisabled ||
+    (field && !taskName) ||
+    needsRepo ||
+    preferMain ||
+    (!isFolderWorkspaceTarget && !!workflow.pending)
   const onBaseBranchChange = useLatestHandler(cardProps.onBaseBranchChange)
   useEffect(() => {
     if (!preferMain) {
@@ -196,17 +210,14 @@ function QuickTabBody({
     if (createDisabled) {
       return
     }
-    const workflowError = !isFolderWorkspaceTarget && validateWorkflow(workflow)
-    if (workflowError) {
-      toast.error(workflowError)
-      return
-    }
     await submitQuick(null, {
-      workflow:
-        !isFolderWorkspaceTarget && (draft === workflow || workflow.issues.length)
-          ? workflow
-          : undefined,
-      onResetForNextCreate: () => setDraft(undefined),
+      taskName,
+      namingSource: source?.url,
+      workflow: manualWorktree && workflow.issues.length ? workflow : undefined,
+      onResetForNextCreate: () => {
+        setDraft(workflowDraft(owner))
+        resetName()
+      },
       setupOnly: true,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
@@ -214,8 +225,8 @@ function QuickTabBody({
         }
         const snapshot = {
           ...modalData,
-          initialGiteaIssue: workflow.issues[0],
-          prefilledName: cardProps.name,
+          initialGiteaIssue: source,
+          prefilledName: taskName ?? cardProps.name,
           initialRepoId: cardProps.repoId,
           ...reopenedBaseBranch(parentBranchPrefill, cardProps),
           initialWorkspaceTarget:
@@ -227,7 +238,7 @@ function QuickTabBody({
                 }
               : modalData.initialWorkspaceTarget,
           linkedWorkItem: cardProps.linkedWorkItem,
-          workflow: draft === workflow ? draft : undefined,
+          workflow,
           recovery: { agent: null, note: cardProps.note }
         }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
@@ -244,8 +255,11 @@ function QuickTabBody({
     })
   }, [
     createDisabled,
-    isFolderWorkspaceTarget,
-    draft,
+    taskName,
+    source,
+    resetName,
+    owner,
+    manualWorktree,
     workflow,
     submitQuick,
     isSubmissionCancelled,
@@ -321,11 +335,15 @@ function QuickTabBody({
           setBaseResolvedFor(key)
           cardProps.onBaseBranchChange(branch)
         }}
+        taskNameField={field}
         workflowFields={
+          manualWorktree &&
           cardProps.repoId && (
             <TaskWorkflowFields
               key={key}
-              creation={manualWorktree}
+              creation
+              namingSource={field?.issue?.url}
+              onNamingSourceChange={setSourceUrl}
               disabled={cardProps.creating}
               draft={workflow}
               onChange={setDraft}

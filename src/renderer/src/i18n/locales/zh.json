@@ -246,6 +246,7 @@
     "deny": "拒绝",
     "allow": "允许一次",
     "chatSettings": "会话",
+    "worktreeName": "任务名称",
     "workspaceSearch": "输入工作区名称或搜索分支",
     "worktreeBase": "基线",
     "fewerSettings": "只显示常用设置",

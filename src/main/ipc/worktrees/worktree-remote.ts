@@ -927,7 +927,12 @@ async function performLocalWorktreeCreate(
 
   const requestedName = args.name
   const gitPlatform = getWorktreeNameGitPlatform(repo.path, localWorktreeGitOptions)
-  const sanitizedName = sanitizeWorktreeCreateName(args.name, gitPlatform, repo)
+  const sanitizedName = sanitizeWorktreeCreateName(
+    args.name,
+    gitPlatform,
+    repo,
+    args.branchIntent === 'create-exact' ? args.branchNameOverride : undefined
+  )
   const branchSafeName = sanitizeWorktreeBranchName(args.name, gitPlatform)
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
     args.displayName,

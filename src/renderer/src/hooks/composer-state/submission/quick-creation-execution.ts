@@ -96,7 +96,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         submitLinkedPR,
         workspaceName,
         nameWasGenerated,
-        nameIsAutoManaged,
         submitCompareBaseRef,
         submitPushTarget,
         effectiveSetupDecision,
@@ -107,7 +106,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         effectiveBranchNameOverride,
         branchIntent,
         submitBaseBranch,
-        createDisplayName,
         pendingFirstAgentMessageRename,
         trimmedNote
       } = prepared
@@ -191,6 +189,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         quickStartup.creationStartup.onLegacyPreparationFailure =
           options?.onLegacyPreparationFailure
       }
+      const displayName = options?.taskName?.split('/')[1] ?? prepared.createDisplayName
+      const generated = !options?.taskName && prepared.nameIsAutoManaged
       const request = buildQuickCreationRequest({
         repoId,
         ephemeralVmRecipe,
@@ -199,10 +199,10 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         taskSourceContext,
         linkedWorkItem: submitLinkedWorkItem,
         workspaceRunContext,
-        workspaceName,
-        nameWasGenerated,
-        displayName: createDisplayName,
-        displayNameKind: createDisplayName ? (nameIsAutoManaged ? 'generated' : 'user') : undefined,
+        workspaceName: options?.taskName ?? workspaceName,
+        nameWasGenerated: !options?.taskName && nameWasGenerated,
+        displayName,
+        displayNameKind: displayName ? (generated ? 'generated' : 'user') : undefined,
         selectedRepoIsGit,
         baseBranch: submitBaseBranch,
         memberBaseBranches,
@@ -223,8 +223,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,
         linkedLinearIssueOrganizationUrlKey,
-        branchNameOverride: effectiveBranchNameOverride,
-        branchIntent,
+        branchNameOverride: options?.taskName ?? effectiveBranchNameOverride,
+        branchIntent: options?.taskName ? 'create-exact' : branchIntent,
         parentWorktreeId,
         // A lane's host-only column applies only when creating on that host.
         workspaceStatus:
@@ -251,7 +251,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
               confirmVmRecipe: true
             }
           : hookPreparation,
-        pendingFirstAgentMessageRename,
+        pendingFirstAgentMessageRename: !options?.taskName && pendingFirstAgentMessageRename,
         note: trimmedNote,
         startupPlan: quickStartup.startupPlan,
         quickPrompt,
