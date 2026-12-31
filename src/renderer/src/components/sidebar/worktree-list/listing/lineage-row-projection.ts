@@ -1,11 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
-import {
-  composeWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
@@ -72,7 +67,6 @@ export function buildLineageRowProjection(
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
   let hasNestedLineage = false
-  let hasCollapsedLineage = false
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
     const isWorkspace = row.type === 'item' || row.type === 'folder-workspace'
@@ -95,9 +89,6 @@ export function buildLineageRowProjection(
     let contentIndent = 0
     let before = 0
     if (isWorkspace) {
-      if (row.lineageCollapsed === true) {
-        hasCollapsedLineage = true
-      }
       if (parent !== null) {
         hasNestedLineage = true
         const ancestor = frames[parent]
@@ -201,10 +192,8 @@ export function buildLineageRowProjection(
   }
   let cachedOccurrencesByIdentity: Map<string, number[]> | null = null
   let rowKeys: ReturnType<typeof buildRenderRowKeyIndex> | null = null
-  const hasAnyLineageFamily = hasNestedLineage || hasCollapsedLineage
   return {
     frames,
-    hasAnyLineageFamily,
     get occurrencesByIdentity(): Map<string, number[]> {
       if (!cachedOccurrencesByIdentity) {
         cachedOccurrencesByIdentity = buildOccurrencesByIdentity(rows)
@@ -240,7 +229,6 @@ function buildOccurrencesByIdentity(rows: readonly RenderRow[]): Map<string, num
 }
 
 const EMPTY_SUBTREE_RANGES: readonly { start: number; end: number }[] = []
-const EMPTY_ACTIVE_FAMILY_ROOTS: ReadonlySet<number> = new Set()
 
 export function useDraggedSubtreeRanges(
   projection: LineageRowProjection,
@@ -254,60 +242,16 @@ export function useDraggedSubtreeRanges(
   }, [projection, identity])
 }
 
-function hasHiddenLineageChildren(row: RenderRow): boolean {
-  return (row.type === 'item' || row.type === 'folder-workspace') && row.lineageCollapsed === true
-}
-
-export function getActiveFamilyRoots(
-  rows: readonly RenderRow[],
-  projection: LineageRowProjection,
-  activeWorktreeId: string | null,
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-): ReadonlySet<number> {
-  if (!activeWorktreeId || !projection.hasAnyLineageFamily) {
-    return EMPTY_ACTIVE_FAMILY_ROOTS
-  }
-  const roots = new Set<number>()
-  const addRoots = (occurrences: readonly number[]) => {
-    for (const index of occurrences) {
-      const root = projection.frames[index].root
-      // A collapsed family paints its root too: the band keeps the card's own background from
-      // handing back and forth when the children are shown or hidden.
-      if (projection.frames[root].end > root || hasHiddenLineageChildren(rows[root])) {
-        roots.add(root)
-      }
-    }
-  }
-  if (activeWorkspaceExecutionHostId) {
-    addRoots(
-      projection.occurrencesByIdentity.get(
-        composeWorktreeHostIdentity(activeWorkspaceExecutionHostId, activeWorktreeId)
-      ) ?? []
-    )
-  } else {
-    for (const [identity, occurrences] of projection.occurrencesByIdentity) {
-      if (getWorktreeIdFromHostIdentity(identity) === activeWorktreeId) {
-        addRoots(occurrences)
-      }
-    }
-  }
-  return roots
-}
-
 export function useLineageRowProjection({
   rows,
   groupBy,
   newCardStyle,
-  newCardStyleV2 = false,
-  activeWorktreeId,
-  activeWorkspaceExecutionHostId
+  newCardStyleV2 = false
 }: {
   rows: RenderRow[]
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
   newCardStyleV2?: boolean
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
   const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
     newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
@@ -321,9 +265,5 @@ export function useLineageRowProjection({
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),
     [rows]
   )
-  const activeFamilyRoots = useMemo(
-    () => getActiveFamilyRoots(rows, projection, activeWorktreeId, activeWorkspaceExecutionHostId),
-    [activeWorktreeId, activeWorkspaceExecutionHostId, projection, rows]
-  )
-  return { projection, activeFamilyRoots, firstHeaderIndex }
+  return { projection, firstHeaderIndex }
 }

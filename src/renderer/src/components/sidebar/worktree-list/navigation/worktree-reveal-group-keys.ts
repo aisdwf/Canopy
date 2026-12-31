@@ -1,5 +1,6 @@
 import type { AppState } from '@/store/types'
-import { worktreeDirectory } from '../listing/worktree-directories'
+import { folderProjectParents, worktreeBranchGroups } from '../listing/worktree-directories'
+import { getProjectHeaderRevealTarget } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -84,13 +85,17 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
     root = root.parent
     keys.push(getWorktreeLineageGroupKey(root.row))
   }
-  if (args.groupBy === 'repo' && args.settings && root.placement === 'natural') {
+  if (args.groupBy === 'repo' && root.placement === 'natural') {
     const worktree =
       args.worktrees.find((item) => item.id === root.row.id && item.hostId === root.row.hostId) ??
       root.row
-    const directory = worktreeDirectory(worktree, args.repoMap.get(worktree.repoId), args.settings)
-    if (directory) {
-      keys.push(directory.key)
+    const repo = args.repoMap.get(worktree.repoId)
+    const parent = folderProjectParents(args.projectGrouping).get(worktree.repoId)
+    if (parent) {
+      keys.push(getProjectHeaderRevealTarget(parent, args.repoMap, args.projectGrouping).key)
+    }
+    for (const group of worktreeBranchGroups(worktree, repo)) {
+      keys.push(group.key)
     }
   }
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath

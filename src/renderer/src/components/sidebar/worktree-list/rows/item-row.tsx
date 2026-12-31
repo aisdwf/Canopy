@@ -11,7 +11,10 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import {
+  PINNED_GROUP_KEY,
+  isProjectSectionGroupKey
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
@@ -58,8 +61,7 @@ export type WorktreeItemRowContext = {
 export function renderWorktreeItemRow(
   ctx: WorktreeItemRowContext,
   itemRow: WorktreeItemRow,
-  frame: LineageRowFrame,
-  forceActiveSurface = false
+  frame: LineageRowFrame
 ): React.JSX.Element {
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
@@ -129,10 +131,14 @@ export function renderWorktreeItemRow(
       <WorktreeCard
         worktree={itemRow.worktree}
         repo={itemRow.repo}
+        groupedByBranch={
+          groupedByProject &&
+          itemRow.depth === 0 &&
+          itemRow.repo?.kind !== 'folder' &&
+          isProjectSectionGroupKey(itemRow.sectionKey)
+        }
         isActive={isActiveWorktree}
         isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
-        // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
         windowMarkerLabel={windowMarkerLabel}
         windowMarkerOwnerKey={windowMarkerOwnerKey}

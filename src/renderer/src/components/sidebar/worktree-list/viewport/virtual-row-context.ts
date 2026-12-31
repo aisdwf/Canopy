@@ -26,7 +26,6 @@ type BuildArgs = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
-  activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
   virtualization: WorktreeListVirtualizer
@@ -61,7 +60,6 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     hiddenDragRanges: args.hiddenDragRanges,
     projection: args.projection,
     newCardStyleV2: args.newCardStyleV2,
-    activeFamilyRoots: args.activeFamilyRoots,
     renderRows: args.renderRows,
     firstHeaderIndex: args.firstHeaderIndex,
     activeStickyRef: args.virtualization.activeStickyRef,

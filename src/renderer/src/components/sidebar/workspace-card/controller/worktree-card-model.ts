@@ -22,6 +22,7 @@ export type WorktreeCardProps = {
   worktree: Worktree
   repo: Repo | undefined
   isActive: boolean
+  groupedByBranch?: boolean
   isCurrentWorktree?: boolean
   isActiveSurface?: boolean
   activeSurfaceVariant?: ActiveSurfaceVariant

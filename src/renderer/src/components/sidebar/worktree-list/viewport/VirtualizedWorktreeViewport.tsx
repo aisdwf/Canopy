@@ -104,7 +104,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   )
 
   const renderRows = rows
-  const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
+  const { projection, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
     newCardStyle,
     newCardStyleV2
@@ -308,7 +308,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     hiddenDragRanges,
     props: rowProps,
     projection,
-    activeFamilyRoots,
     renderRows,
     firstHeaderIndex,
     virtualization,

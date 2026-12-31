@@ -81,10 +81,16 @@ function CardTitle({
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const unread = card.showUnreadEmphasis || rolledUpUnread
   const quietLine = worktreeLineMark(useWorktreeCardTitleStatus()) === null && card.compactLine
+  const branchTitle =
+    card.groupedByBranch &&
+    card.worktree.displayNameMode !== 'fixed' &&
+    card.visibleCardTitle === card.branch
   return (
     <WorktreeTitleInlineRename
-      displayName={card.visibleCardTitle}
-      renameFrom={card.lineTask ? card.worktree.displayName : undefined}
+      displayName={
+        branchTitle ? card.branch.slice(card.branch.lastIndexOf('/') + 1) : card.visibleCardTitle
+      }
+      renameFrom={card.lineTask || branchTitle ? card.worktree.displayName : undefined}
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={unread}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}

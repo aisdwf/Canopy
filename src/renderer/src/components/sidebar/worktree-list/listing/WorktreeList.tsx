@@ -202,15 +202,14 @@ const WorktreeList = React.memo(function WorktreeList({
   })
   const markedSectionRows = useMemo(
     () =>
-      groupBy === 'repo' && settings
+      groupBy === 'repo'
         ? groupWorktreeDirectories(
-            groupNestedProjectRepos(windowRows, effectiveCollapsedGroups),
+            groupNestedProjectRepos(windowRows, effectiveCollapsedGroups, projectGrouping),
             repoMap,
-            settings,
             effectiveCollapsedGroups
           )
         : windowRows,
-    [groupBy, settings, windowRows, repoMap, effectiveCollapsedGroups]
+    [groupBy, projectGrouping, windowRows, repoMap, effectiveCollapsedGroups]
   )
   const projectSectionCount = useMemo(
     () =>

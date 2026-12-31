@@ -9,6 +9,7 @@ import '../controller/worktree-card-model'
 const WorktreeCard = React.memo(function WorktreeCard({
   worktree,
   repo,
+  groupedByBranch,
   isActive,
   isActiveSurface = isActive,
   activeSurfaceVariant = 'primary',
@@ -55,6 +56,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
   const card = useWorktreeCardController({
     worktree,
     repo,
+    groupedByBranch,
     isActive,
     isActiveSurface,
     activeSurfaceVariant,

@@ -77,7 +77,6 @@ export type FolderWorkspaceRowContext = {
 export type FolderRowLineage = {
   onToggle: LineageToggleHandler | undefined
   children?: React.ReactNode
-  childIsActive?: boolean
 }
 
 /** Without `vItem`, the option sits inside a lineage group's frame instead of owning one. */
@@ -167,8 +166,6 @@ export function renderFolderWorkspaceOption(args: {
           repo={undefined}
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
-          // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
           isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === folderWorktree.id}
           windowMarkerLabel={windowMarkerLabel}
           windowMarkerOwnerKey={windowMarkerOwnerKey}

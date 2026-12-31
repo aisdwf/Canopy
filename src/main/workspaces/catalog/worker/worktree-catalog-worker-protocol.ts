@@ -22,6 +22,8 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     connectionId: r.connectionId,
     executionHostId: r.executionHostId,
     externalWorktreeVisibility: r.externalWorktreeVisibility,
+    externalWorktreeVisibilityPromptDismissedAt: r.externalWorktreeVisibilityPromptDismissedAt,
+    externalWorktreeDiscoverySuppressedAt: r.externalWorktreeDiscoverySuppressedAt,
     externalWorktreeVisibilityLegacy: r.externalWorktreeVisibilityLegacy,
     agentWorktreeVisibility: r.agentWorktreeVisibility,
     customWorktreeVisibilitySources: r.customWorktreeVisibilitySources,

@@ -4,7 +4,11 @@ import {
   getProjectGroupHeaderKey,
   PROJECTS_SECTION_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import {
+  getProjectHeaderRevealTarget,
+  type ProjectGroupingModel
+} from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { folderProjectParents } from '../listing/worktree-directories'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   if (!rowKey.startsWith('project:')) {
@@ -80,12 +84,17 @@ export function getSidebarRowRevealAncestorKeys(args: {
     return getProjectGroupAncestorKeys(group?.parentGroupId, args.projectGroups)
   }
   const keys = new Set<string>()
+  const parents = folderProjectParents(args.projectGrouping)
   for (const repoId of getRepoIdsFromHeaderRowKey(
     args.rowKey,
     args.repoMap,
     args.projectGrouping
   )) {
     const repo = args.repoMap.get(repoId)
+    const parent = parents.get(repoId)
+    if (parent) {
+      keys.add(getProjectHeaderRevealTarget(parent, args.repoMap, args.projectGrouping).key)
+    }
     for (const key of getProjectGroupAncestorKeys(repo?.projectGroupId, args.projectGroups)) {
       keys.add(key)
     }

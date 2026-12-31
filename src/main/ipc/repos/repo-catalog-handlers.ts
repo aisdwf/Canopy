@@ -47,7 +47,20 @@ export function registerRepoCatalogHandlers(
   // Paired and mobile clients and watchers too, not only this window.
   refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
 
+  let checkedFolderMembers = false
   ipc.handle('repos:list', () => {
+    if (!checkedFolderMembers) {
+      checkedFolderMembers = true
+      void import('../../project-groups/folder-member-repos')
+        .then(({ registerSavedFolderMembers }) => registerSavedFolderMembers(store))
+        .then((changed) => {
+          if (changed) {
+            invalidateAuthorizedRootsCache()
+            broadcastReposChanged()
+          }
+        })
+        .catch((error: unknown) => console.warn('[repos] Folder member discovery failed', error))
+    }
     scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     // Git/gh username discovery must not block synchronous listing; completion triggers a refresh (#7225).
     scheduleRepoGitUsernameEnrichment(store, { onChanged: broadcastReposChanged })

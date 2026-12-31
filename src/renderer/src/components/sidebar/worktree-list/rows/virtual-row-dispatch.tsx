@@ -17,7 +17,7 @@ import {
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
-import { type RenderRow } from '../listing/render-row'
+import type { RenderRow } from '../listing/render-row'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type { useHostHeaderDrag } from '../drag/host-header-drag'
@@ -43,7 +43,6 @@ export type WorktreeVirtualRowContext = {
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
   newCardStyleV2: boolean
-  activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
   activeStickyRef: React.MutableRefObject<ActiveStickyIndexes>
@@ -207,7 +206,6 @@ export function renderWorktreeVirtualRow(
           ctx.dragUnitsByRow.get(vItem.index)?.identity ?? itemKey
         )
       : 0) ?? 0
-  const activeFamily = ctx.activeFamilyRoots.has(frame.root)
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
   )
@@ -262,21 +260,13 @@ export function renderWorktreeVirtualRow(
                 ctx: ctx.folderWorkspace,
                 row,
                 frame,
-                lineage: { onToggle: folderLineageToggle(ctx, row), childIsActive: activeFamily }
+                lineage: { onToggle: folderLineageToggle(ctx, row) }
               })
-            : renderWorktreeItemRow(ctx.item, row, frame, false)}
+            : renderWorktreeItemRow(ctx.item, row, frame)}
         </div>
       </div>
     </div>
   )
-}
-
-/** Keep active highlighting scoped to the selected worktree card rather than the whole family. */
-export function renderActiveFamilyBackdrops(
-  _ctx: WorktreeVirtualRowContext,
-  _virtualItems: readonly VirtualItem[]
-): React.JSX.Element[] | null {
-  return null
 }
 
 export function renderWorktreeVirtualRows(
@@ -286,7 +276,6 @@ export function renderWorktreeVirtualRows(
 ): React.JSX.Element {
   return (
     <>
-      {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
         return row && !isLiftedRowKey(vItem.key)

@@ -1,7 +1,14 @@
-import { isExplicitlyImportedExternalWorktreePath } from './external-worktree-inbox'
+import {
+  hasCompletedInitialExternalWorktreeImportPrompt,
+  isExplicitlyImportedExternalWorktreePath,
+  isExternalWorktreeDiscoverySuppressed
+} from './external-worktree-inbox'
+import { relativePathInsideRoot } from '../../file-access/cross-platform-path'
+import { resolveConfiguredWorktreeBasePaths } from '../paths/configured-worktree-base-path'
 import {
   effectiveAgentWorktreeVisibility,
-  effectiveExternalWorktreeVisibility
+  effectiveExternalWorktreeVisibility,
+  getExternalWorktreeParentPath
 } from './external-worktree-visibility'
 import {
   effectiveWorktreeSourceVisibility,
@@ -17,11 +24,14 @@ export function shouldShowWorktree(args: {
   repo: Pick<
     Repo,
     | 'externalWorktreeVisibility'
+    | 'externalWorktreeVisibilityPromptDismissedAt'
+    | 'externalWorktreeDiscoverySuppressedAt'
+    | 'worktreeBasePath'
     | 'agentWorktreeVisibility'
     | 'customWorktreeVisibilitySources'
     | 'worktreeVisibilitySourcePreferences'
     | 'forgottenWorktreePaths'
-  >
+  > & { path?: string }
   isLegacyRepoForVisibility: boolean
   isSelectedCheckout: boolean
   visibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']
@@ -57,6 +67,26 @@ export function shouldShowWorktree(args: {
   }
   if (args.ownership === 'agent-scratch') {
     return effectiveAgentWorktreeVisibility(args.repo) === 'show'
+  }
+  const repo = args.repo
+  if (
+    repo.path &&
+    !repo.externalWorktreeVisibility &&
+    !hasCompletedInitialExternalWorktreeImportPrompt(repo) &&
+    !isExternalWorktreeDiscoverySuppressed(repo)
+  ) {
+    // Git already established membership. A branch directory can be several levels below main's parent.
+    const parent = getExternalWorktreeParentPath(repo.path)
+    const projectRoot = getExternalWorktreeParentPath(parent) === parent ? repo.path : parent
+    if (
+      relativePathInsideRoot(projectRoot, args.worktree.path) ||
+      resolveConfiguredWorktreeBasePaths({
+        path: repo.path,
+        worktreeBasePath: repo.worktreeBasePath
+      }).some((root) => relativePathInsideRoot(root, args.worktree.path))
+    ) {
+      return true
+    }
   }
   if (args.ownership === 'unknown-legacy' && args.isLegacyRepoForVisibility) {
     return true
