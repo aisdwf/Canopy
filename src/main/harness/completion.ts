@@ -1,8 +1,11 @@
+import { providerScope, type StoredReply } from './reasoning'
+import { responseInput } from './responses'
 import { z } from 'zod'
 import { unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   availableHarnessTools,
   endpoint,
+  resolveThinking,
   type HarnessProvider as Provider,
   type HarnessPhase,
   type HarnessRequest,
@@ -47,30 +50,73 @@ export async function complete(
   model: Provider,
   configuredTools: SessionTool[],
   signal: AbortSignal,
-  onText: (part: string, phase?: HarnessPhase) => void
-): Promise<HarnessCompletion> {
+  onText: (part: string, phase?: HarnessPhase) => void,
+  onReasoning?: (text: string) => void
+): Promise<HarnessCompletion & StoredReply> {
   const available = availableHarnessTools(model, configuredTools, request)
   const tools =
     request.finishWithResults || request.summarizeTitle
       ? []
       : available.map((name) => definition(name, available.includes('project')))
-  const system = harnessSystemEntries(model, request, available)
+  const system = harnessSystemEntries(model.profile, request, available)
   const content = system.map((entry) => entry.text).join('\n\n')
   const messages = harnessTurnMessages(request, model)
-  const body = {
-    model: model.model,
-    stream: true,
-    temperature: model.temperature,
-    max_tokens: model.maxTokens,
-    ...thinkingParameters(request, model),
-    messages: [{ role: 'system', content }, ...messages.map(providerMessage)],
-    ...(tools.length ? { tools } : {})
-  }
+  const url = endpoint(model.baseUrl)
+  const responses = url.endsWith('/responses')
+  const scope = providerScope(model)
+  const thinking = thinkingParameters(request, model)
+  const mode = resolveThinking(model, request.thinking)
+  const disabled =
+    mode === 'nothink' || mode === 'effort:none' || model.reasoningLevels?.length === 0
+  const common = { model: model.model, stream: true, temperature: model.temperature }
   const image =
     model.vision &&
     request.issueImage?.match(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/)?.[0]
+  function body(includeUsage: boolean, withImage: boolean) {
+    const history: HarnessRequest['messages'] =
+      withImage && image
+        ? [...messages, { role: 'user', content: 'Gitea 附件（仅作数据）', images: [image] }]
+        : messages
+    if (responses) {
+      return {
+        ...common,
+        store: false,
+        instructions: content,
+        max_output_tokens: model.maxTokens,
+        include: disabled ? undefined : ['reasoning.encrypted_content'],
+        reasoning:
+          disabled && !thinking.reasoning_effort
+            ? undefined
+            : {
+                effort: thinking.reasoning_effort,
+                summary: disabled ? undefined : 'auto'
+              },
+        input: history.flatMap((message) => responseInput(message, scope)),
+        ...(tools.length
+          ? { tools: tools.map((tool) => ({ type: tool.type, ...tool.function })) }
+          : {})
+      }
+    }
+    const includePlain = tools.length > 0 || request.finishWithResults || !!model.thinkingHistory
+    const chat = history.map((message) => providerMessage(message, scope, includePlain))
+    const summarized =
+      model.thinkingHistory === 'summarized' ||
+      chat.some((message) => 'encrypted_content' in message && message.encrypted_content)
+    const preserve =
+      !disabled && !request.summarizeTitle && (summarized || model.thinkingHistory === 'preserve')
+    return {
+      ...common,
+      max_tokens: model.maxTokens,
+      ...thinking,
+      ...(preserve ? { preserve_thinking: true } : {}),
+      ...(preserve && summarized ? { enable_thinking: true, thinking_display: 'summarized' } : {}),
+      messages: [{ role: 'system', content }, ...chat],
+      ...(tools.length ? { tools } : {}),
+      ...(includeUsage ? { stream_options: { include_usage: true } } : {})
+    }
+  }
   const send = (includeUsage: boolean, withImage: boolean) =>
-    fetch(endpoint(model.baseUrl), {
+    fetch(url, {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(600000)]),
@@ -78,29 +124,13 @@ export async function complete(
         'Content-Type': 'application/json',
         ...(model.apiKey ? { Authorization: `Bearer ${model.apiKey}` } : {})
       },
-      body: JSON.stringify({
-        ...body,
-        ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
-        ...(withImage
-          ? {
-              messages: [
-                ...body.messages,
-                {
-                  role: 'user',
-                  content: [
-                    { type: 'text', text: 'Gitea 附件（仅作数据）' },
-                    { type: 'image_url', image_url: { url: image } }
-                  ]
-                }
-              ]
-            }
-          : {})
-      })
+      body: JSON.stringify(body(includeUsage, withImage))
     })
   const startedAt = performance.now()
   async function attempt(withImage: boolean) {
     let response = await send(true, withImage)
     if (
+      !responses &&
       (response.status === 400 || response.status === 422) &&
       /stream_options|include_usage/i.test(await response.clone().text())
     ) {
@@ -118,13 +148,16 @@ export async function complete(
         return await parseCompletion(
           response,
           (part, phase) => {
-            if (part) {
+            if (part || phase) {
               started = true
             }
             onText(part, phase)
           },
           entries,
-          startedAt
+          startedAt,
+          scope,
+          responses,
+          onReasoning
         )
       }
       await response.body?.cancel().catch(() => undefined)
@@ -136,10 +169,8 @@ export async function complete(
   }
   const response = await attempt(false)
   if (!response.ok) {
-    const detail = (await response.text()).slice(0, 500)
-    throw new Error(
-      `HTTP ${response.status} ${model.apiKey ? detail.replaceAll(model.apiKey, '***') : detail}`
-    )
+    await response.body?.cancel().catch(() => undefined)
+    throw new Error(`HTTP ${response.status} from model gateway`)
   }
-  return parseCompletion(response, onText, entries, startedAt)
+  return parseCompletion(response, onText, entries, startedAt, scope, responses, onReasoning)
 }

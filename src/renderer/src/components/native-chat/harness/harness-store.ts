@@ -1,3 +1,4 @@
+import type { FinchEvent } from '../../../../../shared/finch-turn'
 import { createStore } from 'zustand/vanilla'
 import type {
   HarnessMessage,
@@ -37,6 +38,7 @@ type Session = {
   messages: HarnessMessage[]
   snapshot?: HarnessSnapshot
   timings: NativeChatMessage['responseTiming'][]
+  partialReasoning?: string
   partial: string
   error: string
   turnStartedAt?: number
@@ -58,6 +60,23 @@ export function createHarnessSession() {
   }))
 }
 export type SessionStore = ReturnType<typeof createHarnessSession>
+
+export function appendFinchDelta(
+  store: SessionStore,
+  event: Extract<FinchEvent, { type: 'delta' | 'reasoning' }>
+) {
+  if (event.type === 'reasoning') {
+    store.setState((state) => ({ partialReasoning: (state.partialReasoning ?? '') + event.text }))
+    return
+  }
+  store.setState((state) => ({
+    partial: state.partial + event.text,
+    live:
+      event.phase && event.phase !== state.live?.phase
+        ? { phase: event.phase, startedAt: performance.now() }
+        : state.live
+  }))
+}
 
 export function requestApproval(
   store: SessionStore,

@@ -10,7 +10,7 @@ Canopy 是面向内网开发的桌面工作区。一个项目可以包含多个 
 
 ## 无界面运行 Finch
 
-安装开发依赖后，在环境中设置兼容 Chat Completions 的 `FINCH_BASE_URL`（含版本路径）、`FINCH_MODEL`，需要鉴权时设置 `FINCH_API_KEY`。从源码目录运行以下命令，使用和桌面端相同的核心循环。
+安装开发依赖后，在环境中设置 `FINCH_BASE_URL` 和 `FINCH_MODEL`，需要鉴权时设置 `FINCH_API_KEY`。版本路径（如 `/v1`）默认使用 Chat Completions，显式填写 `/v1/responses` 使用 Responses。可用 `FINCH_REASONING_EFFORT` 指定网关支持的推理强度（如 `xhigh`）。从源码目录运行以下命令，使用和桌面端相同的核心循环。
 
 ```sh
 pnpm finch "解释什么是工作树"

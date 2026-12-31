@@ -1,3 +1,4 @@
+import { continuationSchema } from './reasoning'
 import { createHash } from 'node:crypto'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { z } from 'zod'
@@ -35,7 +36,8 @@ const harnessMessageSchema = lazyZodSchema(() =>
     z.object({
       role: z.literal('assistant'),
       content: z.string().nullable(),
-      tool_calls: z.array(harnessCallSchema).optional()
+      tool_calls: z.array(harnessCallSchema).optional(),
+      continuation: continuationSchema.optional().catch(undefined)
     }),
     z.object({
       role: z.literal('tool'),
@@ -66,6 +68,8 @@ const stepsSchema = lazyZodSchema(() => {
         elapsedMs: ms,
         preparationMs: ms,
         firstTokenMs: ms.optional(),
+        reasoningTokens: count.optional(),
+        reasoningObserved: z.boolean().optional(),
         generationMs: ms.optional(),
         decode: z.object({ reasoning: ms, text: ms, arguments: ms }).optional(),
         inputTokens: count.optional(),
@@ -160,7 +164,13 @@ export function toSummary(session: HarnessStoredSession): HarnessSessionSummary 
 }
 
 export function decodeSession(raw: string, name: string): HarnessStoredSession {
-  const session = storedSessionSchema.parse(JSON.parse(raw))
+  let value: unknown
+  try {
+    value = JSON.parse(raw)
+  } catch {
+    throw new Error('Invalid Finch history JSON')
+  }
+  const session = storedSessionSchema.parse(value)
   if (`${session.sessionId.toLowerCase()}.json` !== name.toLowerCase()) {
     throw new Error('Finch history does not match its session ID')
   }

@@ -255,6 +255,16 @@ export function FinchDashboard({
                 <span>
                   {l.turn} {selected.turn} · {l.step} {index + 1} · {duration(selected.duration)}
                 </span>
+                {step.reasoningObserved ||
+                step.reasoningTokens != null ||
+                step.decode?.reasoning ? (
+                  <span>
+                    {l.reasoning}{' '}
+                    {step.decode?.reasoning ? `≈ ${duration(step.decode.reasoning)}` : l.unsplit}
+                    {step.reasoningTokens != null &&
+                      ` · ${step.reasoningTokens.toLocaleString(getIntlLocale())} ${l.tokenUnit}`}
+                  </span>
+                ) : null}
                 <Button
                   variant="ghost"
                   size="xs"

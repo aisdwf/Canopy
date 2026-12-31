@@ -70,6 +70,8 @@ export type HarnessStep = {
   elapsedMs: number
   preparationMs: number
   firstTokenMs?: number
+  reasoningTokens?: number
+  reasoningObserved?: boolean
   generationMs?: number
   decode?: { reasoning: number; text: number; arguments: number }
   inputTokens?: number

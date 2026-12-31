@@ -46,6 +46,7 @@ export function syncGatewayModels(
     const next = {
       ...item,
       reasoningLevels: caps.reasoningLevels,
+      thinkingHistory: caps.thinkingHistory,
       toolCall: caps.toolCall,
       vision: caps.vision,
       contextWindow: item.contextWindow ?? caps.contextWindow

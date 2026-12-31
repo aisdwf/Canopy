@@ -72,6 +72,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     turnStartedAt,
     hydrationFailed,
     partial,
+    partialReasoning,
     running,
     approval,
     activeTool,
@@ -140,8 +141,8 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     menu: { actions: props.contextMenuActions, rewind }
   })
   const session = useMemo(
-    () => harnessTranscript(sessionId, messages, partial, working, timings),
-    [sessionId, messages, partial, working, timings]
+    () => harnessTranscript(sessionId, messages, partial, working, timings, partialReasoning),
+    [sessionId, messages, partial, working, timings, partialReasoning]
   )
   const settledTurns = useMemo(
     () => harnessSettledTurns(sessionId, messages, timings),

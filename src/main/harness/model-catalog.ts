@@ -10,6 +10,10 @@ import { readConfig, savedGatewayKey } from './config'
 
 function capabilities(entry: Record<string, unknown>, key?: string): HarnessCapabilities {
   const result: HarnessCapabilities = {}
+  const parameters = entry.supported_parameters
+  if (Array.isArray(parameters) && parameters.includes('preserve_thinking')) {
+    result.thinkingHistory = parameters.includes('thinking_display') ? 'summarized' : 'preserve'
+  }
   const size =
     entry.max_model_len ?? entry.context_length ?? entry.context_window ?? entry.max_input_tokens
   if (typeof size === 'number' && Number.isSafeInteger(size) && size > 0) {
@@ -77,7 +81,7 @@ export async function listModels(
   const signal = AbortSignal.timeout(15000)
   let response: Response
   try {
-    response = await fetch(`${base}/models`, {
+    response = await fetch(`${base.replace(/\/responses$/, '')}/models`, {
       redirect: 'error',
       signal,
       headers: key ? { Authorization: `Bearer ${key}` } : {}

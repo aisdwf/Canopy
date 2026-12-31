@@ -20,7 +20,7 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import { prepareHarnessWorkspace, projectFiles } from './harness-workspace'
 import { checkProjectWrite, protectedProjectPaths, projectContext } from './project-scope'
 import { deriveHarnessSessionTitle } from '../../../../../shared/harness-history'
-import { requestApproval, type SessionStore } from './harness-store'
+import { appendFinchDelta, requestApproval, type SessionStore } from './harness-store'
 
 export { createHarnessSession, type SessionStore } from './harness-store'
 
@@ -74,6 +74,7 @@ export async function sendTurn(
     snapshot: modelId === model.id ? lastSnapshot : undefined,
     thinking: override,
     permissionMode: permission,
+    partialReasoning: '',
     partial: '',
     error: '',
     live: { phase: 'prepare', startedAt },
@@ -203,17 +204,11 @@ export async function sendTurn(
         case 'waiting':
           update({ live: { phase: 'waiting', startedAt: performance.now() } })
           break
+        case 'reasoning':
         case 'delta':
-          if (signal.aborted) {
-            return
+          if (!signal.aborted) {
+            appendFinchDelta(store, event)
           }
-          update((state) => ({
-            partial: state.partial + event.text,
-            live:
-              event.phase && event.phase !== state.live?.phase
-                ? { phase: event.phase, startedAt: performance.now() }
-                : state.live
-          }))
           break
         case 'tool':
           if (signal.aborted) {
@@ -230,6 +225,7 @@ export async function sendTurn(
             return {
               messages: event.message ? [...state.messages, event.message] : state.messages,
               steps: [...state.steps, event.step],
+              partialReasoning: '',
               partial: '',
               snapshot: event.snapshot ?? state.snapshot,
               live: undefined,
@@ -293,6 +289,7 @@ export async function sendTurn(
       turnStartedAt: undefined,
       activeTool: undefined,
       approval: undefined,
+      partialReasoning: '',
       partial: ''
     })
     emitHarnessSessionsChanged()

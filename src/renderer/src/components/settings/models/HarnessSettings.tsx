@@ -28,6 +28,7 @@ import {
 const modelDefaults = {
   contextWindow: undefined,
   reasoningLevels: undefined,
+  thinkingHistory: undefined,
   toolCall: undefined,
   vision: undefined,
   profile: undefined,

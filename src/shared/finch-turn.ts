@@ -28,6 +28,7 @@ export type FinchToolResult = {
 export type FinchEvent =
   | { type: 'started' }
   | { type: 'waiting' }
+  | { type: 'reasoning'; text: string }
   | { type: 'delta'; text: string; phase?: HarnessPhase }
   | { type: 'tool'; sequence: number; call: HarnessCall; vision: boolean }
   | {

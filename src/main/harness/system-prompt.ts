@@ -1,3 +1,4 @@
+import type { StoredReply } from './reasoning'
 import { messageEntries } from '../../shared/harness-entries'
 import {
   normalizeHostedReviewBaseRef,
@@ -6,7 +7,6 @@ import {
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
-  usesQwen38,
   resolveThinking,
   type HarnessModel,
   type HarnessRequest,
@@ -42,13 +42,13 @@ const projectCollaboration = `你正在一个由多个独立仓库组成的项�
 - 父会话负责协调依赖、获取子任务结果、整体验证和最终汇报。
 - 遵循用户明确指定的执行方式和授权范围。`
 
-const qwen38 = `直接回答用户最关心的问题，保留定位所需的名称和证据。简单任务一两句说清，复杂任务只说明影响结论的细节。
+const concise = `直接回答用户最关心的问题，保留定位所需的名称和证据。简单任务一两句说清，复杂任务只说明影响结论的细节。
 已给出的目录、分支、系统和工具无需探测。工具用原生调用，参数只填定义里的字段。
 在下列工具可用时，按文件名用 find，搜代码用 grep，读文件用 read，已有文件用 edit，新文件用 write。shell 留给构建、测试和专用工具无法完成的操作。
 以最新成功结果为准。结果截断就按提示续读或缩小搜索范围。保存后验证行为，避免重复读回确认。遇到拒绝就停下该操作，遇到错误先修正参数。证据足够就回答。`
 
 export function harnessSystemEntries(
-  model: Pick<HarnessModel, 'model' | 'profile'>,
+  profile: HarnessModel['profile'],
   request: HarnessRequest,
   tools: readonly SessionTool[]
 ): ContextEntry[] {
@@ -79,7 +79,7 @@ export function harnessSystemEntries(
   const instructions = tools.includes('read') ? request.instructions : undefined
   const system = [
     base,
-    usesQwen38(model) && qwen38,
+    profile === 'concise' && concise,
     request.finishWithResults &&
       '重复查询没有带来新信息。请根据已有结果直接回答，并指出仍无法确认的内容。',
     environment,
@@ -174,9 +174,47 @@ export function harnessTurnMessages(
   return messages
 }
 
-export function providerMessage(message: HarnessRequest['messages'][number]) {
-  if (message.role !== 'user') {
-    return message
+export function providerMessage(
+  message: HarnessRequest['messages'][number],
+  scope: string,
+  includePlain = true
+) {
+  if (message.role === 'tool') {
+    return { role: message.role, content: message.content, tool_call_id: message.tool_call_id }
+  }
+  if (message.role === 'assistant') {
+    const { continuation }: StoredReply = message
+    const state = continuation?.scope === scope ? continuation.state : undefined
+    const chat = state?.format === 'chat' ? state : undefined
+    const tool_calls = message.tool_calls?.map(({ id, type, function: fn }, index) => {
+      const thought_signature = chat?.signatures?.[index]
+      return {
+        id,
+        type,
+        function: { name: fn.name, arguments: fn.arguments },
+        ...(thought_signature ? { extra_content: { google: { thought_signature } } } : {})
+      }
+    })
+    const reply = { role: message.role, content: message.content, tool_calls }
+    if (!chat) {
+      return reply
+    }
+    if (chat.encrypted_content) {
+      return { ...reply, encrypted_content: chat.encrypted_content }
+    }
+    const signature = chat.reasoning_signature
+    if (chat.reasoning_details) {
+      return { ...reply, reasoning_details: chat.reasoning_details, reasoning_signature: signature }
+    }
+    if (!includePlain && !signature) {
+      return reply
+    }
+    return {
+      ...reply,
+      reasoning_content: chat.reasoning_content,
+      reasoning: chat.reasoning,
+      reasoning_signature: signature
+    }
   }
   if (!message.images?.length) {
     return { role: 'user', content: message.content }

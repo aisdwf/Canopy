@@ -11,7 +11,7 @@ import type {
 export const harnessTools = ['ls', 'find', 'grep', 'read', 'write', 'edit', 'shell'] as const
 export type HarnessTool = (typeof harnessTools)[number]
 
-export const harnessProfiles = ['auto', 'qwen38', 'standard'] as const
+export const harnessProfiles = ['standard', 'concise'] as const
 export const thinkingModes = ['default', 'think', 'nothink'] as const
 export const thinkingFormats = ['effort', 'template', 'parameter', 'think', 'command'] as const
 export type ThinkingMode = (typeof thinkingModes)[number] | `effort:${string}`
@@ -43,13 +43,6 @@ export function resolveThinking(model: ThinkingConfig, override?: ThinkingMode):
     return override
   }
   return model.thinking && modes.includes(model.thinking) ? model.thinking : 'default'
-}
-
-export function usesQwen38(model: Pick<HarnessModel, 'model' | 'profile'>): boolean {
-  if (model.profile && model.profile !== 'auto') {
-    return model.profile === 'qwen38'
-  }
-  return /(?:^|[^a-z0-9])qwen[\s./:_-]*3[._-]?8[\s./:_-]*27b(?:$|[^a-z0-9])/i.test(model.model)
 }
 
 export const workflowTools = [
@@ -112,6 +105,7 @@ export type HarnessWorkflow = {
 
 export type HarnessCapabilities = {
   contextWindow?: number
+  thinkingHistory?: 'preserve' | 'summarized'
   reasoningLevels?: string[]
   toolCall?: boolean
   vision?: boolean
@@ -167,7 +161,7 @@ export function endpoint(baseUrl: string): string {
   if (!base) {
     throw new Error('Enter an HTTP(S) base URL without credentials, query or fragment')
   }
-  return `${base}/chat/completions`
+  return base.endsWith('/responses') ? base : `${base}/chat/completions`
 }
 
 export type HarnessProvider = Omit<HarnessModel, 'hasKey'> & { apiKey?: string }
@@ -181,11 +175,18 @@ export type HarnessCall = {
   type: 'function'
   function: { name: string; arguments: string }
 }
-export type HarnessReply = { role: 'assistant'; content: string | null; tool_calls?: HarnessCall[] }
+export type HarnessReply = {
+  role: 'assistant'
+  content: string | null
+  tool_calls?: HarnessCall[]
+  reasoningText?: string
+}
 export type HarnessPhase = 'reasoning' | 'text' | 'arguments'
 export type HarnessSnapshot = AgentSessionRequestSnapshot & {
   windowTokens?: number
   firstTokenMs?: number
+  reasoningTokens?: number
+  reasoningObserved?: boolean
   decode?: Record<HarnessPhase, number>
 }
 export type HarnessCompletion = HarnessReply & { snapshot: HarnessSnapshot }

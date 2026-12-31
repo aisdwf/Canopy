@@ -66,11 +66,13 @@ export function harnessTranscript(
   history: HarnessMessage[],
   partial: string,
   working: boolean,
-  timings: readonly NativeChatMessage['responseTiming'][]
+  timings: readonly NativeChatMessage['responseTiming'][],
+  partialReasoning?: string
 ): NativeChatLiveSession {
-  const rows: HarnessMessage[] = partial
-    ? [...history, { role: 'assistant', content: partial }]
-    : history
+  const rows: HarnessMessage[] =
+    partial || partialReasoning
+      ? [...history, { role: 'assistant', content: partial, reasoningText: partialReasoning }]
+      : history
   return {
     agent: 'harness',
     sessionId,
@@ -80,15 +82,30 @@ export function harnessTranscript(
     loadingEarlier: false,
     olderHistoryGeneration: 0,
     loadEarlier: async () => 'exhausted',
-    messages: rows.map((message, index): NativeChatMessage => ({
-      id: `${sessionId}:${index}`,
-      role: message.role,
-      source: 'transcript',
-      transcriptOrder: index,
-      timestamp: timings[index]?.finishedAt ?? null,
-      responseTiming: timings[index],
-      blocks: blocks(message)
-    }))
+    messages: rows.flatMap((message, index): NativeChatMessage[] => {
+      const row: NativeChatMessage = {
+        id: `${sessionId}:${index}`,
+        role: message.role,
+        source: 'transcript',
+        transcriptOrder: index * 2 + 1,
+        timestamp: timings[index]?.finishedAt ?? null,
+        responseTiming: timings[index],
+        blocks: blocks(message)
+      }
+      if (message.role !== 'assistant' || !message.reasoningText) {
+        return [row]
+      }
+      const thought: NativeChatMessage = {
+        id: `${row.id}:reasoning`,
+        role: 'reasoning',
+        source: 'transcript',
+        timestamp: null,
+        transcriptOrder: index * 2,
+        state: index < history.length || partial ? 'completed' : 'running',
+        blocks: [{ type: 'text', text: message.reasoningText }]
+      }
+      return row.blocks.length ? [thought, row] : [thought]
+    })
   }
 }
 

@@ -1,8 +1,8 @@
+import { publicReply } from './reasoning'
 import type { FinchEvent, FinchToolResult, FinchTurn } from '../../shared/finch-turn'
 import { finchResultLimit } from '../../shared/finch-turn'
 import {
   availableHarnessTools,
-  usesQwen38,
   type HarnessCall,
   type HarnessMessage,
   type HarnessProvider,
@@ -134,7 +134,7 @@ export async function runFinchTurn(turn: FinchTurn, host: FinchHost): Promise<vo
   const steps = (session.steps ??= [])
   const timings = (session.timings ??= [])
   const startedAt = performance.now()
-  const lookups = usesQwen38(model) ? new Set<string>() : undefined
+  const lookups = model.profile === 'concise' ? new Set<string>() : undefined
   let repeatedRounds = 0
   let nextStepAt = startedAt
   signal.throwIfAborted()
@@ -165,7 +165,8 @@ export async function runFinchTurn(turn: FinchTurn, host: FinchHost): Promise<vo
         model,
         tools,
         signal,
-        (text, phase) => emit({ type: 'delta', text, phase })
+        (text, phase) => emit({ type: 'delta', text, phase }),
+        (text) => emit({ type: 'reasoning', text })
       )
       context.issueImage = undefined
       signal.throwIfAborted()
@@ -199,11 +200,11 @@ export async function runFinchTurn(turn: FinchTurn, host: FinchHost): Promise<vo
       }
       timings[step.end] = timing
       await checkpoint(session)
-      emit({ type: 'step', step, message: reply, snapshot, timing })
+      emit({ type: 'step', step, message: publicReply(reply), snapshot, timing })
       return
     }
     await checkpoint(session)
-    emit({ type: 'step', step, message: reply, snapshot })
+    emit({ type: 'step', step, message: publicReply(reply), snapshot })
     nextStepAt = performance.now()
     for (const call of reply.tool_calls) {
       const { content, run } = await toolResult(host, call, lookups, enabled, context)

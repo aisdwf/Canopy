@@ -1,3 +1,5 @@
+import { ChatReasoning, type Continuation, type StoredReply } from './reasoning'
+import { ResponsesStream } from './responses'
 import { createParser } from 'eventsource-parser'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -15,11 +17,18 @@ const frame = lazyZodSchema(() => {
     content: z.string().nullish(),
     reasoning_content: z.unknown().optional(),
     reasoning: z.unknown().optional(),
+    reasoning_signature: z.unknown().optional(),
+    encrypted_content: z.unknown().optional(),
+    reasoning_details: z.unknown().optional(),
     tool_calls: z
       .array(
         z.object({
           index: z.number().int().nonnegative().optional(),
           id: z.string().nullish(),
+          extra_content: z
+            .object({ google: z.object({ thought_signature: z.string().nullish() }).nullish() })
+            .nullish()
+            .catch(undefined),
           function: z
             .object({ name: z.string().nullish(), arguments: z.string().nullish() })
             .optional()
@@ -33,6 +42,9 @@ const frame = lazyZodSchema(() => {
       .object({
         prompt_tokens: count,
         completion_tokens: count,
+        reasoning_tokens: count,
+        completion_tokens_details: z.object({ reasoning_tokens: count }).nullish().catch(undefined),
+        output_tokens_details: z.object({ reasoning_tokens: count }).nullish().catch(undefined),
         prompt_cache_hit_tokens: count,
         prompt_tokens_details: z.object({ cached_tokens: count }).nullish(),
         context_window: count
@@ -65,8 +77,15 @@ export async function parseCompletion(
   response: Response,
   onText: (part: string, phase?: HarnessPhase) => void,
   entries: ContextEntry[] = [],
-  startedAt = performance.now()
-): Promise<HarnessCompletion> {
+  startedAt = performance.now(),
+  scope?: string,
+  responses = false,
+  onReasoning?: (text: string) => void
+): Promise<HarnessCompletion & StoredReply> {
+  const stream = responses ? new ResponsesStream() : undefined
+  const reasoning = new ChatReasoning()
+  let state: Continuation['state'] | undefined
+  let json: unknown
   const snapshot: HarnessSnapshot = { entries }
   let firstTokenAt: number | undefined
   let lastTokenAt: number | undefined
@@ -75,16 +94,44 @@ export async function parseCompletion(
   const calls = new Map<number, HarnessCall>()
   let done = false
   let finish: string | undefined
-  function consume(value: unknown, receivedAt?: number): void {
+  let receivedAt: number | undefined
+  function emit(nextPhase: HarnessPhase, part = '') {
+    if (nextPhase === 'reasoning') {
+      snapshot.reasoningObserved = true
+    }
+    if (receivedAt != null) {
+      snapshot.firstTokenMs ??= Math.max(0, receivedAt - startedAt)
+      firstTokenAt ??= receivedAt
+      // An interval belongs to the phase already in progress. Batched frames have no measurable span.
+      if (phase && lastTokenAt != null && receivedAt > lastTokenAt) {
+        snapshot.decode ??= { reasoning: 0, text: 0, arguments: 0 }
+        snapshot.decode[phase] += receivedAt - lastTokenAt
+      }
+      lastTokenAt = receivedAt
+    }
+    if (part || phase !== nextPhase) {
+      onText(part, nextPhase)
+    }
+    phase = nextPhase
+  }
+  function consume(value: unknown): void {
+    if (stream) {
+      return stream.consume(value, emit, onReasoning)
+    }
     const data = frame.parse(value)
     if (data.error) {
-      throw new Error(data.error.message)
+      throw new Error('Model returned an error')
     }
     // OpenAI sends accounting in a separate frame with an empty choices array.
     const { usage, timings } = data
     snapshot.inputTokens = usage?.prompt_tokens ?? snapshot.inputTokens
     snapshot.outputTokens =
       usage?.completion_tokens ?? timings?.predicted_n ?? snapshot.outputTokens
+    snapshot.reasoningTokens =
+      usage?.completion_tokens_details?.reasoning_tokens ??
+      usage?.output_tokens_details?.reasoning_tokens ??
+      usage?.reasoning_tokens ??
+      snapshot.reasoningTokens
     snapshot.cachedInputTokens =
       usage?.prompt_tokens_details?.cached_tokens ??
       usage?.prompt_cache_hit_tokens ??
@@ -101,33 +148,32 @@ export async function parseCompletion(
     }
     finish = choice.finish_reason ?? finish
     const delta = choice.delta ?? choice.message
-    const nextPhase = delta?.tool_calls?.length
-      ? 'arguments'
-      : delta?.content
-        ? 'text'
-        : delta?.reasoning_content || delta?.reasoning
-          ? 'reasoning'
-          : undefined
-    if (nextPhase && receivedAt != null) {
-      snapshot.firstTokenMs ??= Math.max(0, receivedAt - startedAt)
-      firstTokenAt ??= receivedAt
-      snapshot.decode ??= { reasoning: 0, text: 0, arguments: 0 }
-      // Attribute each inter-frame interval once, even when a frame carries multiple fields.
-      if (lastTokenAt != null) {
-        snapshot.decode[nextPhase] += receivedAt - lastTokenAt
-      }
-      lastTokenAt = receivedAt
-      if (nextPhase !== phase && !delta?.content) {
-        onText('', nextPhase)
-      }
-      phase = nextPhase
+    if (!delta) {
+      return
     }
-    if (delta?.content) {
+    reasoning.add(delta, !!choice.delta, onReasoning)
+    if (
+      delta.reasoning_content ||
+      delta.reasoning ||
+      delta.reasoning_signature ||
+      delta.encrypted_content ||
+      (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length)
+    ) {
+      emit('reasoning')
+    }
+    if (delta.content) {
       text += delta.content
-      onText(delta.content, nextPhase)
+      emit('text', delta.content)
     }
-    delta?.tool_calls?.forEach((part, i) => {
+    if (delta.tool_calls?.length) {
+      emit('arguments')
+    }
+    delta.tool_calls?.forEach((part, i) => {
       const index = part.index ?? i
+      const signature = part.extra_content?.google?.thought_signature
+      if (signature) {
+        reasoning.sign(index, signature)
+      }
       const call: HarnessCall = calls.get(index) ?? {
         id: '',
         type: 'function',
@@ -142,18 +188,28 @@ export async function parseCompletion(
     })
   }
   if (response.headers.get('content-type')?.includes('application/json')) {
-    consume(await response.json())
+    json = await response.json().catch(() => {
+      throw new Error('Invalid model response')
+    })
+    if (!stream) {
+      consume(json)
+    }
   } else {
     if (!response.body) {
       throw new Error('Model returned no body')
     }
-    let receivedAt: number
     const parser = createParser({
       onEvent: ({ data }) => {
         if (data.trim() === '[DONE]') {
           done = true
         } else if (!done) {
-          consume(JSON.parse(data), receivedAt)
+          let value: unknown
+          try {
+            value = JSON.parse(data)
+          } catch {
+            throw new Error('Invalid model stream')
+          }
+          consume(value)
         }
       }
     })
@@ -172,12 +228,25 @@ export async function parseCompletion(
     } finally {
       await reader.cancel().catch(() => {})
     }
-    if (!done && !finish) {
+    if (!stream && !done && !finish) {
       throw new Error('Model stream interrupted')
     }
   }
   if (finish && !['stop', 'tool_calls'].includes(finish)) {
-    throw new Error(`Model stopped: ${finish}`)
+    throw new Error(
+      finish === 'length' ? 'Model stopped: length' : 'Model stopped before completion'
+    )
+  }
+  if (stream) {
+    receivedAt = undefined
+    const result = stream.finish(snapshot, emit, json)
+    text = result.text
+    result.calls.forEach((call, index) => calls.set(index, call))
+    if (result.output.some((item) => item.type !== 'message' || item.phase)) {
+      state = { format: 'responses', output: result.output }
+    }
+  } else {
+    state = reasoning.finish([...calls.keys()])
   }
   if (!calls.size && !text.trim()) {
     throw new Error('Model returned an empty reply')
@@ -195,6 +264,7 @@ export async function parseCompletion(
   return {
     role: 'assistant',
     content: text || null,
+    ...(scope && state ? { continuation: { scope, state } } : {}),
     ...(calls.size ? { tool_calls } : {}),
     snapshot
   }

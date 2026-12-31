@@ -1,3 +1,4 @@
+import { publicMessage } from './reasoning'
 import type { WebContents } from 'electron'
 import { isDeepStrictEqual } from 'node:util'
 import type { FinchEvent, FinchToolResult, FinchTurn } from '../../shared/finch-turn'
@@ -44,7 +45,10 @@ export async function desktopTurn(
   const id = `${sender.id}:${request.requestId}`
   let sequence = 0
   const emit = (event: FinchEvent) => {
-    if (!sender.isDestroyed() && (!signal.aborted || event.type !== 'delta')) {
+    if (
+      !sender.isDestroyed() &&
+      (!signal.aborted || (event.type !== 'delta' && event.type !== 'reasoning'))
+    ) {
       sender.send('harness:turn', request.requestId, event)
     }
   }
@@ -66,9 +70,11 @@ export async function desktopTurn(
   try {
     const existing = await loadHarnessSession(sessionId)
     checkHistoryVersion(existing, session)
-    if (!isDeepStrictEqual(existing?.messages ?? [], session.messages.slice(0, -1))) {
+    const prior = existing?.messages ?? []
+    if (!isDeepStrictEqual(prior.map(publicMessage), request.session.messages.slice(0, -1))) {
       throw new Error('This Finch session changed. Reopen it before sending.')
     }
+    session.messages = [...prior, session.messages.at(-1)!]
     signal.throwIfAborted()
     await runFinchTurn(
       { ...request, session },

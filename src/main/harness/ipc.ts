@@ -1,3 +1,4 @@
+import { publicMessage, publicReply } from './reasoning'
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { IpcMainInvokeEvent } from 'electron'
 import {
@@ -210,7 +211,7 @@ export function registerHarnessHandlers(ipc: IpcHandleRegistrar): void {
         if (!signal.aborted) {
           event.sender.send('harness:text', request.requestId, part, phase)
         }
-      })
+      }).then(({ snapshot, ...reply }) => ({ ...publicReply(reply), snapshot }))
     )
   )
   handle('harness:shell', (event, request: Parameters<HarnessApi['shell']>[0]) =>
@@ -220,7 +221,10 @@ export function registerHarnessHandlers(ipc: IpcHandleRegistrar): void {
   handle('harness:listSessions', (_event, scopePaths?: readonly string[]) =>
     listHarnessSessions(scopePaths)
   )
-  handle('harness:loadSession', (_event, sessionId: string) => loadHarnessSession(sessionId))
+  handle('harness:loadSession', async (_event, sessionId: string) => {
+    const saved = await loadHarnessSession(sessionId)
+    return saved && { ...saved, messages: saved.messages.map(publicMessage) }
+  })
   handle('harness:beginRewind', beginRewind)
   handle('harness:finishRewind', ({ sender }, token: string, commit: boolean) => {
     const finish = rewinds.get(`${sender.id}:${token}`)

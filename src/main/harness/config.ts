@@ -44,7 +44,13 @@ const schema = lazyZodSchema(() =>
         temperature: z.number().min(0).max(2).optional(),
         maxTokens: z.number().int().positive().optional(),
         contextWindow: z.number().int().positive().optional(),
-        profile: z.enum(harnessProfiles).optional(),
+        thinkingHistory: z.enum(['preserve', 'summarized']).optional(),
+        profile: z.preprocess((value) => {
+          if (value === 'qwen38') {
+            return 'concise'
+          }
+          return value === 'auto' ? 'standard' : value
+        }, z.enum(harnessProfiles).optional()),
         thinking: z.custom<ThinkingMode>(isThinkingMode).optional(),
         reasoningLevels: z.array(z.string().regex(reasoningLevelPattern)).optional(),
         vision: z.boolean().optional(),

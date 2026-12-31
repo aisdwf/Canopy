@@ -10,7 +10,6 @@ import { resolveThinking, thinkingFormats, type HarnessModel } from '../../../..
 import { NumberField } from '../form-controls/SettingsFormControls'
 import { thinkingChoices } from '../../native-chat/harness/thinking-choices'
 
-const qwenProfileName = 'Qwen3.8-27B'
 const thinkingFormatLabels = {
   effort: 'reasoning_effort',
   template: 'chat_template_kwargs.enable_thinking',
@@ -64,7 +63,7 @@ export function ModelOptions({
         <div className="space-y-1.5">
           <span>{t('myHarness.profile', 'Harness profile')}</span>
           <Select
-            value={model.profile ?? 'auto'}
+            value={model.profile ?? 'standard'}
             onValueChange={(profile: NonNullable<HarnessModel['profile']>) => patch({ profile })}
           >
             <SelectTrigger
@@ -74,9 +73,8 @@ export function ModelOptions({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">{t('myHarness.auto', 'Detect by model ID')}</SelectItem>
-              <SelectItem value="qwen38">{qwenProfileName}</SelectItem>
               <SelectItem value="standard">{t('myHarness.standard', 'Standard')}</SelectItem>
+              <SelectItem value="concise">{t('myHarness.concise', 'Concise')}</SelectItem>
             </SelectContent>
           </Select>
         </div>

@@ -33,6 +33,7 @@ export function useFinchLabels() {
       unknown: t('myHarness.dashboard.unknown', 'Input · cache unknown'),
       prepare: t('myHarness.dashboard.prepare', 'Preparing'),
       waiting: t('myHarness.dashboard.waiting', 'Time to first token'),
+      unsplit: t('myHarness.dashboard.unsplit', 'Duration unavailable'),
       reasoning: t('myHarness.dashboard.reasoning', 'Reasoning'),
       text: t('myHarness.dashboard.text', 'Text generation'),
       arguments: t('myHarness.dashboard.arguments', 'Tool arguments'),

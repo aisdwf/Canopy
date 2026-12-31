@@ -13,6 +13,7 @@ import { readProjectInstructions } from '../../shared/finch-workspace'
 import {
   endpoint,
   harnessTools,
+  reasoningLevelPattern,
   availableHarnessTools,
   type SessionTool
 } from '../../shared/harness'
@@ -67,7 +68,7 @@ async function main() {
   const prompt = positionals.join(' ').trim()
   if (values.help || (!prompt && !values.image?.length)) {
     console.error(
-      'Usage: pnpm finch [--workspace PATH] [--read | --agent [--permission ask|auto|full-access]] [--image PATH] [--resume UUID] "prompt"\n--agent allows workspace reads. ask confirms changes and shell commands. auto allows file edits. full-access also auto-approves shell. Approved commands run as your user without a workspace sandbox.\nSet FINCH_BASE_URL, FINCH_MODEL and optionally FINCH_API_KEY.'
+      'Usage: pnpm finch [--workspace PATH] [--read | --agent [--permission ask|auto|full-access]] [--image PATH] [--resume UUID] "prompt"\n--agent allows workspace reads. ask confirms changes and shell commands. auto allows file edits. full-access also auto-approves shell. Approved commands run as your user without a workspace sandbox.\nSet FINCH_BASE_URL, FINCH_MODEL and optionally FINCH_API_KEY and FINCH_REASONING_EFFORT.'
     )
     if (!values.help) {
       process.exitCode = 2
@@ -87,6 +88,10 @@ async function main() {
     throw new Error('Set FINCH_BASE_URL and FINCH_MODEL')
   }
   endpoint(baseUrl)
+  const effort = process.env.FINCH_REASONING_EFFORT?.trim()
+  if (effort && !reasoningLevelPattern.test(effort)) {
+    throw new Error('Invalid FINCH_REASONING_EFFORT')
+  }
   const workspace = await realpath(values.workspace ?? process.cwd())
   if (!(await lstat(workspace)).isDirectory()) {
     throw new Error('Expected a workspace directory')
@@ -123,6 +128,7 @@ async function main() {
       model,
       baseUrl,
       apiKey: process.env.FINCH_API_KEY,
+      reasoningLevels: effort ? [effort] : undefined,
       toolCall: tools.length > 0
     }
     const enabled = availableHarnessTools(provider, tools, { localWorkspace: true })
@@ -137,6 +143,7 @@ async function main() {
       executionHostId: 'local',
       modelId: model,
       modelName: model,
+      thinking: effort ? `effort:${effort}` : undefined,
       permissionMode: permission,
       messages: [
         ...(existing?.messages ?? []),
@@ -149,6 +156,7 @@ async function main() {
         workspace,
         localWorkspace: true,
         instructions,
+        thinking: session.thinking,
         modelId: model,
         requestId: randomUUID(),
         revision: ''
