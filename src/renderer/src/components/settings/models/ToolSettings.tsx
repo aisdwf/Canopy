@@ -80,8 +80,8 @@ export function ToolSettings(): React.JSX.Element {
     discuss_issue: ['参与 Issue 讨论', '每次审批 · 发表评论、添加或移除已有标签'],
     update_issue: ['管理 Issue 状态与关联', '每次审批 · 关闭、重开或关联 PR'],
     create_issue: ['创建 Issue', '每次审批 · 确认仓库、标题与正文'],
-    prepare_pr: ['提交并推送', '每次审批 · 预览任务分支、提交文件及推送目标'],
-    create_pr: ['创建 PR', '每次审批 · 在已有分支之间创建，或与推送一并确认']
+    commit_and_push: ['提交并推送', '每次审批 · 确认提交文件和推送目标，也可单独推送已有提交'],
+    create_pr: ['创建 PR', '每次审批 · 在已有分支之间创建，或复用源分支和目标分支都匹配的开放 PR']
   }
   function toggle(tool: SessionTool) {
     const info = descriptions[tool]
@@ -201,7 +201,7 @@ export function ToolSettings(): React.JSX.Element {
           </SettingsGroup>
           <SettingsGroup
             title={t('myHarness.workflowTools', 'Workflow tools')}
-            description="使用 Canopy 已连接的 Gitea 账号。写入始终需要你确认，包括完全访问模式。"
+            description="使用 Issue 看板连接的 Gitea 账号。提交推送、创建 PR 和写入 Issue 在完全访问模式下也需要确认。"
           >
             {workflowTools.map(toggle)}
             <SettingsSwitchRow

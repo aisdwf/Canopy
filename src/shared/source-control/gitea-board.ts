@@ -35,7 +35,12 @@ export type GiteaSnapshot = {
 }
 export type GiteaConnection = { url: string; configured: boolean; saved: boolean }
 export type FinchGiteaConnection = { apiBaseUrl: string; login: string; version: string }
-export type FinchGiteaResult = { data: unknown; image?: string; url?: string }
+export type FinchGiteaResult = {
+  data: unknown
+  image?: string
+  url?: string
+  prStatus?: 'created' | 'existing' | 'recovered'
+}
 export type GiteaBoardApi = {
   preview(url: string): Promise<{ issue: WorkflowIssue; generation: number }>
   previewTimeline(url: string, generation: number): Promise<GiteaTimeline>

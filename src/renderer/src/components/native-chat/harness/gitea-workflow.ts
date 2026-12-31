@@ -10,10 +10,6 @@ import { projectScope } from './project-scope'
 import type { WorkflowCall } from './workflow-tools'
 
 type Rows = [string, string][]
-type PrPlan = ReturnType<typeof toolSchemas.create_pr.parse> & {
-  pushOnly?: boolean
-  dependsOnIssue?: boolean
-}
 const declined = '用户已拒绝，请停止操作。'
 
 export async function giteaWorkflow(
@@ -80,11 +76,17 @@ export async function giteaWorkflow(
     const [latest, account] = await Promise.all([window.api.harness.load(), api.account()])
     check()
     if (
-      latest.revision !== config.revision ||
       version !== account.version ||
+      login !== account.login ||
+      apiBaseUrl !== account.apiBaseUrl
+    ) {
+      throw new Error('Gitea 账号已切换，请重新确认')
+    }
+    if (
+      latest.revision !== config.revision ||
       JSON.stringify(project) !== JSON.stringify(scope())
     ) {
-      throw new Error('账号、项目或权限已变更，请重新确认')
+      throw new Error('项目或权限已变更，请重新确认')
     }
   }
   async function confirm(title: string, repo: string, rows: Rows, linked?: string) {
@@ -102,85 +104,71 @@ export async function giteaWorkflow(
     }
     return accepted
   }
-  async function planPr(input: PrPlan, extra: Rows = [], existing?: string) {
-    const { repo, head, base, title, body, issue, closeIssue, pushOnly } = input
-    if (!pushOnly && !enabled.includes('create_pr')) {
-      throw new Error('创建 PR 已关闭，请单独请求推送')
-    }
+  async function createPr(args: unknown) {
+    const { repo, head, base, title, body, issue, dependsOnIssue, closeIssue } =
+      toolSchemas.create_pr.parse(args)
     if (head === base || head.includes(':') || base.includes(':')) {
       throw new Error('请指定同仓库的不同分支')
     }
+    ref(`${repo}#1`)
     const linked = issue ? ref(issue) : undefined
-    if (closeIssue && !linked) {
-      throw new Error('请明确指定要关闭的 Issue')
+    const depends = dependsOnIssue ?? Boolean(issue)
+    if (Boolean(linked) !== Boolean(depends || closeIssue)) {
+      throw new Error('请明确指定 Issue 及关联或关闭动作')
     }
     if (linked && !enabled.includes('update_issue')) {
       throw new Error('Issue 更新已关闭')
     }
-    if (existing) {
-      const pr = parseGiteaReference(existing, apiBaseUrl, 'pulls')
-      if (pr.repo.toLowerCase() !== repo.toLowerCase()) {
-        throw new Error('已有 PR 的仓库不一致')
-      }
-    }
-    const rows: Rows = [...extra, ['标题', title]]
-    if (!pushOnly) {
-      rows.push(['分支', `${head} → ${base}`])
-      if (existing) {
-        rows.push(['已有 PR', existing])
-      } else {
-        rows.push(['正文', body])
-      }
-    }
-    const depends = input.dependsOnIssue ?? Boolean(issue)
+    const rows: Rows = [
+      ['分支', `${head} → ${base}`],
+      ['新建标题', title],
+      ['新建正文', body]
+    ]
     if (linked && depends) {
       rows.push(['PR 依赖', linked.url])
     }
     if (linked && closeIssue) {
-      rows.push(['关闭 Issue', linked.url])
+      rows.push(['立即关闭 Issue', linked.url])
     }
-    const heading = pushOnly
-      ? '请求推送任务分支'
-      : existing
-        ? '请求推送至已有 PR'
-        : extra.length
-          ? '请求推送并创建 PR'
-          : '请求创建 PR'
-    if (!repo || ref(`${repo}#1`).repo !== repo) {
-      throw new Error('无法确认 Gitea 仓库')
+    if (!(await confirm('请求创建或复用开放 PR', repo, rows, linked?.repo))) {
+      return declined
     }
-    if (!(await confirm(heading, repo, rows, linked?.repo))) {
-      return
+    const { url, prStatus } = await api.finch(version, {
+      action: 'create_pr',
+      args: { repo, head, base, title, body }
+    })
+    if (!url) {
+      throw new Error('未返回 PR 链接')
     }
-    return async () => {
-      await recheck()
-      const url =
-        existing ??
-        (await api.finch(version, { action: 'create_pr', args: { repo, head, base, title, body } }))
-          .url
-      if (!url) {
-        throw new Error('未返回 PR 链接')
+    const result = { pr: url, prStatus, repo, head, base }
+    if (!linked) {
+      return JSON.stringify(result)
+    }
+    const outcome = { ...result, issue: linked.url, depends: false, closeIssue: false }
+    try {
+      if (depends) {
+        await recheck()
+        await api.finch(version, {
+          action: 'link_issue',
+          args: { issue: linked.url, dependsOnIssueForPr: url }
+        })
+        outcome.depends = true
       }
-      if (linked) {
-        try {
-          await recheck()
-          await api.finch(version, {
-            action: depends ? 'link_issue' : 'update_issue',
-            args: {
-              issue: linked.url,
-              ...(depends ? { dependsOnIssueForPr: url } : {}),
-              state: closeIssue ? 'closed' : undefined
-            }
-          })
-        } catch (error) {
-          return { pr: url, issueError: String(error) }
-        }
+      if (closeIssue) {
+        await recheck()
+        await api.finch(version, {
+          action: 'update_issue',
+          args: { issue: linked.url, state: 'closed' }
+        })
+        outcome.closeIssue = true
       }
-      return { pr: url, issue: linked?.url, depends, closeIssue }
+    } catch (error) {
+      return JSON.stringify({ ...outcome, issueError: String(error) })
     }
+    return JSON.stringify(outcome)
   }
   async function execute(
-    name: Exclude<WorkflowTool, 'prepare_pr' | 'set_task_stage'>,
+    name: Exclude<WorkflowTool, 'commit_and_push' | 'set_task_stage'>,
     args: unknown
   ) {
     check()
@@ -206,10 +194,8 @@ export async function giteaWorkflow(
         }
         return JSON.stringify(result.data)
       }
-      case 'create_pr': {
-        const plan = await planPr(toolSchemas.create_pr.parse(args))
-        return plan ? JSON.stringify(await plan()) : declined
-      }
+      case 'create_pr':
+        return createPr(args)
       case 'create_issue': {
         const input = toolSchemas.create_issue.parse(args)
         const repo = ref(`${input.repo}#1`).repo
@@ -276,5 +262,5 @@ export async function giteaWorkflow(
       }
     }
   }
-  return { execute, planPr, repoName, recheck }
+  return { execute, confirm, repoName, recheck }
 }

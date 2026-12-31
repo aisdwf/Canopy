@@ -81,11 +81,14 @@ export function registerGiteaBoard(ipc: IpcHandleRegistrar): void {
   })
   ipc.handle('giteaBoard:finch', async (event, version: string, request: unknown) => {
     const { runFinchGitea } = await import('../gitea/finch')
-    const active = await activeAccount(event)
-    if (active.version !== version) {
-      throw new Error('Gitea 账号已切换，请重新确认')
+    async function approvedAccount() {
+      const active = await activeAccount(event)
+      if (active.version !== version) {
+        throw new Error('Gitea 账号已切换，请重新确认')
+      }
+      return active.auth
     }
-    return runFinchGitea(active.auth, request)
+    return runFinchGitea(await approvedAccount(), request, approvedAccount)
   })
   ipc.handle('giteaBoard:preview', async (event, url: string) => {
     const version = generation

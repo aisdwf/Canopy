@@ -141,7 +141,7 @@ export function executeTool(call: HarnessCall, context: ToolContext): Promise<st
         case 'create_pr':
         case 'get_issue':
         case 'update_issue':
-        case 'prepare_pr':
+        case 'commit_and_push':
         case 'set_task_stage':
           return context.workflow(name, args, name === 'set_task_stage' ? approve : context.approve)
       }

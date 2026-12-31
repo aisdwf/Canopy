@@ -32,6 +32,11 @@ export function workflowRepositories(task: Worktree, repos: readonly Repo[]) {
       directory: member?.relativePath ?? '.',
       branch: row.branch,
       repoId: repo.id,
+      repo: enabled.includes('pr')
+        ? repo.gitRemoteIdentity?.canonicalKey.match(
+            /\/([\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+)$/u
+          )?.[1]
+        : undefined,
       instanceId: row.instanceId,
       remote: repo.gitRemoteIdentity?.remoteName ?? 'origin',
       pr: enabled.includes('pr'),
@@ -78,7 +83,7 @@ export function workflowRepositories(task: Worktree, repos: readonly Repo[]) {
 }
 
 const instructions =
-  '根据实际进展更新调研、修改阶段。修改完成后切换到手动验证，说明功能变化并等待用户启动预览验证。提测、完结由用户切换。按各仓库的规范操作。已载入的项目说明无需重复读取。用户要求准备 PR 时，标题概括改动，正文简述功能变化。仅按用户要求操作明确指定的 Issue。若要求 PR 依赖 Issue 并关闭它，在一次 prepare_pr 调用中同时指定 dependsOnIssue 和 closeIssue。以工具返回的各步结果为准。由用户合并 PR。'
+  '根据实际进展更新调研、修改阶段。修改完成后切换到手动验证，说明功能变化并等待用户启动预览验证。提测、完结由用户切换。按各仓库的规范操作。已载入的项目说明无需重复读取。仅按用户要求操作明确指定的 Issue。以工具返回的各步结果为准。由用户合并 PR。'
 
 export function workflowContext(
   worktree: Worktree,
@@ -104,7 +109,7 @@ export function workflowContext(
     tools.push('create_pr')
   }
   if (repositories.some((repo) => repo.pr)) {
-    tools.push('prepare_pr')
+    tools.push('commit_and_push')
   }
   return {
     tools,

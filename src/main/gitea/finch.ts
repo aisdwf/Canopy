@@ -2,10 +2,8 @@ import { z } from 'zod'
 import { toolSchemas } from '../../shared/harness-tools'
 import type { FinchGiteaResult } from '../../shared/source-control/gitea-board'
 import { parseGiteaReference } from '../../shared/source-control/gitea-workflow'
+import { createIssue, createPr, type ApprovedAccount } from './finch-create'
 import { asset, readAttachment } from './finch-attachment'
-import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
-import { mainSessionFetch } from '../network/main-session-fetch'
-import { giteaAuthHeadersForBaseUrl } from './auth-config'
 import { requestJsonAtBase } from './api-request'
 import type { BoardCredentials } from './issue-board'
 import { runIssueAction } from './workflow'
@@ -240,7 +238,8 @@ async function getIssue(
 
 export async function runFinchGitea(
   auth: BoardCredentials,
-  request: unknown
+  request: unknown,
+  approvedAccount: ApprovedAccount
 ): Promise<FinchGiteaResult> {
   const { action, args, project = [], vision = false } = requestSchema.parse(request)
   if (action === 'search_issues') {
@@ -250,7 +249,9 @@ export async function runFinchGitea(
     return getIssue(auth, args, vision)
   }
   if (action === 'update_issue') {
-    return { data: await runIssueAction(auth, toolSchemas.update_issue.parse(args)) }
+    return {
+      data: await runIssueAction(auth, toolSchemas.update_issue.parse(args), approvedAccount)
+    }
   }
   if (action === 'link_issue') {
     return {
@@ -262,38 +263,13 @@ export async function runFinchGitea(
             dependsOnIssueForPr: z.string(),
             state: z.literal('closed').optional()
           })
-          .parse(args)
+          .parse(args),
+        approvedAccount
       )
     }
   }
-  const input =
-    action === 'create_pr'
-      ? toolSchemas.create_pr.parse(args)
-      : toolSchemas.create_issue.parse(args)
-  const repo = repoRef(input.repo, auth)
-  const kind = action === 'create_issue' ? 'issues' : 'pulls'
-  const body = {
-    title: input.title,
-    body: input.body,
-    ...('head' in input && 'base' in input ? { head: input.head, base: input.base } : {})
+  if (action === 'create_pr') {
+    return createPr(auth, args, approvedAccount)
   }
-  const response = await mainSessionFetch(`${auth.apiBaseUrl}/repos/${repo.path}/${kind}`, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(20000),
-    headers: {
-      'Content-Type': 'application/json',
-      ...giteaAuthHeadersForBaseUrl(auth.apiBaseUrl, auth)
-    },
-    body: JSON.stringify(body)
-  })
-  if (!response.ok) {
-    await response.body?.cancel()
-    throw new Error(`Gitea ${kind} HTTP ${response.status}`)
-  }
-  const { number } = z
-    .object({ number: z.number().int().positive() })
-    .parse(await readFetchResponseJsonWithinLimit(response, 2_097_152))
-  const { url } = parseGiteaReference(`${input.repo}#${number}`, auth.apiBaseUrl, kind)
-  return { data: { url, number, repo: input.repo }, url }
+  return createIssue(auth, args)
 }

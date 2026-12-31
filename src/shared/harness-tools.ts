@@ -130,33 +130,45 @@ export const toolSchemas = {
         base: z.string().trim().min(1),
         title: z.string().trim().min(1).max(255),
         body: z.string().trim().min(1),
-        issue: z.string().trim().min(1).optional(),
-        closeIssue: z.boolean().optional()
+        issue: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe('Explicit owner/repo#number or Issue URL. Requires update_issue.'),
+        dependsOnIssue: z
+          .boolean()
+          .optional()
+          .describe(
+            'Link the PR to issue. Defaults to true when issue is supplied. Set false for close only.'
+          ),
+        closeIssue: z
+          .boolean()
+          .optional()
+          .describe('Close the specified Issue immediately only when explicitly requested.')
       })
       .describe(
-        'Open a Gitea PR between existing branches in owner/repo. Optional issue dependency by owner/repo#number. No push or merge.'
+        'With approval, open a Gitea PR between existing branches in the same repository or reuse its active PR for the exact head and base. Never push or merge.'
       )
   ),
-  prepare_pr: lazyZodSchema(() =>
+  commit_and_push: lazyZodSchema(() =>
     z
       .strictObject({
         directory: directory(),
-        target: z.enum(['test', 'main']),
-        title: z.string().trim().min(1).max(255),
-        body: z.string().trim().min(1),
-        files: z
-          .array(z.string().min(1))
+        message: z
+          .string()
+          .trim()
+          .min(1)
+          .max(255)
           .optional()
-          .describe(
-            'Exact changed paths to stage and commit using the title. Omit for an already committed branch.'
-          ),
-        issue: z.string().trim().min(1).optional(),
-        pushOnly: z.boolean().optional(),
-        dependsOnIssue: z.boolean().optional(),
-        closeIssue: z.boolean().optional()
+          .describe('Commit message. Required for changes.'),
+        files: z
+          .array(path())
+          .optional()
+          .describe('Exact set of all changed paths relative to the selected repository.')
       })
       .describe(
-        'When requested, push current task branch and open a Gitea PR unless pushOnly. Supply explicit issue URL or owner/repo#number for dependsOnIssue or closeIssue. Never merge.'
+        'With approval, commit the listed changes and push the current task branch. Omit files and message to push existing commits from a clean workspace. No PR or Issue changes.'
       )
   ),
   ls: lazyZodSchema(() =>

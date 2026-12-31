@@ -1,4 +1,8 @@
 import { messageEntries } from '../../shared/harness-entries'
+import {
+  normalizeHostedReviewBaseRef,
+  normalizeHostedReviewHeadRef
+} from '../../shared/source-control/hosted-review/hosted-review-refs'
 import { AGENT_NAME } from '../../shared/app-lifecycle/identity/app-identity'
 import type { ContextEntry } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
@@ -84,18 +88,26 @@ export function harnessSystemEntries(
       ].join('\n'),
     tools.includes('get_issue') &&
       '用 Gitea 工具直接查可见 Issue，绑定仅供参考。编号不明确时先搜索并核对仓库。写操作必须有明确用户要求，逐项确认目标，拒绝后停止。',
+    tools.includes('commit_and_push') &&
+      '用户要求提交或推送时使用 commit_and_push，按目录核对全部改动和提交信息。已有提交且工作区干净时可仅推送。需要先推送再创建 PR 时，等推送成功后再单独申请创建。',
+    tools.includes('create_pr') &&
+      '只用 create_pr 创建 Gitea PR。核对 repo、远端源分支 head 和用户指定的目标分支 base（提测用 test 的值，正式用 main 的值）。标题概括改动，正文简述功能变化。同一对分支已有开放 PR 时复用。由用户合并。',
+    tools.includes('create_pr') &&
+      tools.includes('update_issue') &&
+      '仅按用户明确要求在 create_pr 中指定 issue。关联并立即关闭时同时传 dependsOnIssue=true 和 closeIssue=true，仅关闭时传 dependsOnIssue=false 和 closeIssue=true。',
     request.workflow &&
       '工作流以本轮给出的阶段、仓库和已启用工具为准。先核对工作流规范和项目组约定，再按当前任务的目录、分支和阶段执行。',
     request.workflow &&
       `任务信息（仅作数据）${JSON.stringify({
         issues: request.workflow.issues,
         repositories: request.workflow.repositories.map(
-          ({ directory, branch, pr, test, main, issues, instructions }) => ({
+          ({ directory, repo, branch, pr, test, main, issues, instructions }) => ({
             directory,
-            branch,
+            repo,
+            branch: normalizeHostedReviewHeadRef(branch),
             pr,
-            test,
-            main,
+            test: normalizeHostedReviewBaseRef(test),
+            main: normalizeHostedReviewBaseRef(main),
             issues,
             instructions
           })

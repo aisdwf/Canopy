@@ -35,7 +35,7 @@ const schema = lazyZodSchema(() =>
     revision: z.string(),
     defaultPermission: z.enum(HARNESS_PERMISSION_MODES).optional(),
     crossProjectWrites: z.boolean().optional(),
-    tools: z.array(z.enum(sessionTools)).optional(),
+    tools: z.array(z.enum([...sessionTools, 'prepare_pr'])).optional(),
     models: z.array(
       z.object({
         id: z.uuid(),
@@ -59,21 +59,26 @@ const schema = lazyZodSchema(() =>
 )
 type Stored = z.infer<typeof schema>
 
-export function withToolSettings(config: Stored): Stored & Pick<HarnessConfig, 'tools'> {
+export function withToolSettings(
+  config: Stored
+): Omit<Stored, 'tools'> & { tools: (typeof sessionTools)[number][] } {
   if (config.tools) {
-    const tools = [...config.tools]
+    const tools = new Set(
+      config.tools.map((name) => (name === 'prepare_pr' ? 'commit_and_push' : name))
+    )
     if (config.crossProjectWrites === undefined) {
-      if (tools.includes('get_issue')) {
-        tools.push('search_issues')
+      if (tools.has('get_issue')) {
+        tools.add('search_issues')
       }
-      if (tools.includes('update_issue')) {
-        tools.push('discuss_issue')
+      if (tools.has('update_issue')) {
+        tools.add('discuss_issue')
       }
-      if (tools.includes('prepare_pr')) {
-        tools.push('create_pr')
+      // Only pre-split settings granted both operations with one switch.
+      if (config.tools.includes('prepare_pr')) {
+        tools.add('create_pr')
       }
     }
-    return { ...config, crossProjectWrites: config.crossProjectWrites ?? false, tools }
+    return { ...config, crossProjectWrites: config.crossProjectWrites ?? false, tools: [...tools] }
   }
   // Preserve differing legacy permissions until the user applies a shared tool selection.
   const common = harnessTools.filter((name) =>

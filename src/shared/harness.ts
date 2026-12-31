@@ -59,7 +59,7 @@ export const workflowTools = [
   'discuss_issue',
   'update_issue',
   'create_issue',
-  'prepare_pr',
+  'commit_and_push',
   'create_pr'
 ] as const
 export type WorkflowTool = (typeof workflowTools)[number]
@@ -99,6 +99,7 @@ export type HarnessWorkflow = {
     directory: string
     branch: string
     repoId: string
+    repo?: string
     instanceId?: string
     remote: string
     pr: boolean

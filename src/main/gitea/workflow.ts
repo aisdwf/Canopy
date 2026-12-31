@@ -31,7 +31,8 @@ const issueSchema = z.object({
 
 export async function runIssueAction(
   auth: BoardCredentials,
-  input: unknown
+  input: unknown,
+  beforeWrite?: () => Promise<unknown>
 ): Promise<WorkflowIssue> {
   const args = action.parse(input)
   const base = auth.apiBaseUrl
@@ -40,6 +41,7 @@ export async function runIssueAction(
   const path = `${repo}/issues/${ref.number}`
   const options = { authConfig: auth, redirect: 'error' as const, timeoutMs: 20000 }
   async function write(target: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown) {
+    await beforeWrite?.()
     const response = await mainSessionFetch(base + target, {
       method,
       redirect: 'error',
