@@ -1,13 +1,16 @@
 import { parser } from 'sax'
 import type { SvnProject, SvnChange, SvnRevision } from '../../shared/source-control/svn-board'
-import { svnCommand } from './command'
+import { randomUUID } from 'node:crypto'
+import { svnRunner } from './command'
+import type { ResolvedSvn } from '../../shared/svn/bundled-svn'
 
 export type Connection = SvnProject & { password: string }
 export type Watch = Connection & { prefix: string }
 
 export function projectUrl(input: string) {
-  const url = new URL(input)
+  const url = URL.parse(input)
   if (
+    !url ||
     !['http:', 'https:', 'svn:'].includes(url.protocol) ||
     !url.hostname ||
     url.username ||
@@ -22,8 +25,8 @@ export function projectUrl(input: string) {
   return url.href.replace(/\/+$/, '')
 }
 
-async function remote(project: Connection, args: string[], target: string, customPath?: string) {
-  const run = await svnCommand(undefined, undefined, { customPath })
+async function remote(project: Connection, args: string[], target: string, client: ResolvedSvn) {
+  const run = svnRunner(client)
   const auth = project.username ? ['--username', project.username] : []
   if (project.password) {
     auth.push('--password-from-stdin')
@@ -35,41 +38,95 @@ async function remote(project: Connection, args: string[], target: string, custo
   return text
 }
 
-export async function verifyProject(project: Connection, customPath?: string): Promise<Watch> {
-  const xml = await remote(project, ['info', '--xml'], `${project.url}@`, customPath)
+export async function discoverDirectory(project: Connection, client: ResolvedSvn) {
+  const xml = await remote(project, ['info', '--xml'], `${project.url}@`, client)
   const reader = parser(true)
   let relative = ''
-  let inRelative = false
+  let root = ''
+  let uuid = ''
+  let value = ''
   reader.onopentag = ({ name, attributes }) => {
     if (name === 'entry' && attributes.kind !== 'dir') {
       throw new Error('请选择 SVN 仓库或目录。')
     }
-    inRelative = name === 'relative-url'
+    value = ''
   }
-  reader.ontext = (text) => {
-    if (inRelative) {
-      relative += text
+  reader.ontext = reader.oncdata = (part) => {
+    value += part
+  }
+  reader.onclosetag = (name) => {
+    if (name === 'relative-url') {
+      relative = value
+    }
+    if (name === 'root') {
+      root = value
+    }
+    if (name === 'uuid') {
+      uuid = value
     }
   }
-  reader.onclosetag = () => {
-    inRelative = false
-  }
   reader.write(xml).close()
-  if (!relative.startsWith('^/')) {
+  if (!relative.startsWith('^/') || !root || !uuid) {
     throw new Error('无法识别 SVN 项目路径。')
   }
-  const watch = {
-    ...project,
-    prefix: decodeURIComponent(relative.trim().slice(1)).replace(/\/$/, '')
+  const prefix = decodeURIComponent(relative.slice(1)).replace(/\/$/, '')
+  const name =
+    prefix.split('/').pop() || decodeURIComponent(root.split('/').pop() || new URL(root).host)
+  return {
+    root: projectUrl(root),
+    uuid,
+    watch: { ...project, prefix, name, connectionUrl: project.url }
   }
-  await history(watch, undefined, 1, customPath)
-  return watch
 }
 
-export function parseLog(xml: string, prefix: string): SvnRevision[] {
-  const revisions: SvnRevision[] = []
+export async function listDirectories(parent: Watch, client: ResolvedSvn): Promise<Watch[]> {
+  const xml = await remote(
+    parent,
+    ['list', '--xml', '--depth', 'immediates'],
+    `${parent.url}@`,
+    client
+  )
   const reader = parser(true)
-  let entry: SvnRevision | undefined
+  const result: Watch[] = []
+  let directory = false
+  let value = ''
+  reader.onopentag = ({ name, attributes }) => {
+    if (name === 'entry') {
+      directory = attributes.kind === 'dir'
+    }
+    value = ''
+  }
+  reader.ontext = reader.oncdata = (part) => {
+    value += part
+  }
+  reader.onclosetag = (name) => {
+    if (name === 'entry') {
+      directory = false
+    }
+    if (directory && name === 'name' && validSegment(value)) {
+      result.push({
+        ...parent,
+        id: randomUUID(),
+        name: value,
+        prefix: `${parent.prefix}/${value}`,
+        url: `${parent.url}/${encodeURIComponent(value)}`
+      })
+    }
+  }
+  reader.write(xml).close()
+  return result
+}
+
+function validSegment(part: string) {
+  return part && part !== '.' && part !== '..' && !/[\\/\0\r\n]/.test(part)
+}
+
+type LogEntry = SvnRevision & { changes: SvnChange[] }
+
+export function parseLog(xml: string, prefix: string): LogEntry[] {
+  const revisions: LogEntry[] = []
+  const reader = parser(true)
+  let entry: LogEntry | undefined
   let value = ''
   let action = ''
   let directory = false
@@ -121,40 +178,39 @@ export function parseLog(xml: string, prefix: string): SvnRevision[] {
   return revisions
 }
 
-export async function history(project: Watch, before?: number, limit = 50, customPath?: string) {
+export async function history(project: Watch, client: ResolvedSvn, before?: number, limit = 50) {
   if (before === 1) {
     return []
   }
+  const range = `${before ? before - 1 : 'HEAD'}:0`
   const xml = await remote(
     project,
-    [
-      'log',
-      '--xml',
-      '--verbose',
-      '--stop-on-copy',
-      '-l',
-      String(limit),
-      '-r',
-      `${before ? before - 1 : 'HEAD'}:1`
-    ],
+    ['log', '--xml', '--stop-on-copy', '-l', String(limit), '-r', range],
     `${project.url}@`,
-    customPath
+    client
   )
-  return parseLog(xml, project.prefix)
+  return parseLog(xml, project.prefix).filter((entry) => entry.revision > 0)
+}
+
+export async function revisionChanges(project: Watch, client: ResolvedSvn, revision: number) {
+  const xml = await remote(
+    project,
+    ['log', '--xml', '--verbose', '-r', String(revision)],
+    `${project.url}@`,
+    client
+  )
+  return parseLog(xml, project.prefix)[0]?.changes ?? []
 }
 
 export async function fileDiff(
   project: Watch,
   revision: number,
   change: SvnChange,
-  customPath?: string
+  client: ResolvedSvn
 ) {
   const { path, action } = change
   const parts = path.split('/')
-  if (
-    change.directory ||
-    parts.some((part) => !part || part === '.' || part === '..' || /[\\\0]/.test(part))
-  ) {
+  if (change.directory || !parts.every(validSegment)) {
     throw new Error('请选择项目内的文件。')
   }
   const url = `${project.url}/${parts.map((part) => encodeURIComponent(part)).join('/')}`
@@ -164,6 +220,6 @@ export async function fileDiff(
     project,
     ['diff', '--internal-diff', '--depth', 'empty', '-c', String(revision)],
     `${url}@${peg}`,
-    customPath
+    client
   )
 }

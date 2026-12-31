@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { SvnDiff } from '@/components/SvnDiff'
 import { useTranslate } from '@/i18n/use-translate'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { SvnChange, SvnRevision } from '../../../../../shared/source-control/svn-board'
 
@@ -51,7 +52,27 @@ function RevisionDiff({ id, revision, file }: { id: string; revision: number; fi
 function ChangedFiles({ id, entry }: { id: string; entry: SvnRevision }) {
   const t = useTranslate()
   const [path, setPath] = useState<string>()
-  const selected = entry.changes.find((file) => file.path === path)
+  const [changes, setChanges] = useState<SvnChange[]>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    void window.api.svnBoard
+      .changes(id, entry.revision)
+      .then((files) => {
+        if (!cancelled) {
+          setChanges(files)
+        }
+      })
+      .catch((reason) => {
+        if (!cancelled) {
+          setError(errorMessage(reason))
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, entry.revision])
+  const selected = changes?.find((file) => file.path === path)
   return (
     <div className="flex min-h-0 flex-col border-t text-xs">
       <div className="scrollbar-sleek max-h-24 shrink-0 overflow-auto border-b px-4 py-2 break-words whitespace-pre-wrap">
@@ -61,9 +82,20 @@ function ChangedFiles({ id, entry }: { id: string; entry: SvnRevision }) {
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(12rem,32%)_1fr] @max-[54rem]/rail-page:grid-cols-1 @max-[54rem]/rail-page:grid-rows-[38%_1fr]">
         <div className="scrollbar-sleek overflow-auto border-r @max-[54rem]/rail-page:border-r-0 @max-[54rem]/rail-page:border-b">
           <h3 className="sticky top-0 z-10 bg-background px-4 py-2 font-medium text-muted-foreground">
-            {t('svn.changes', 'Changes')} · {entry.changes.length}
+            {t('svn.changes', 'Changes')} {changes && ` · ${changes.length}`}
           </h3>
-          {entry.changes.map((file) => (
+          {error ? (
+            <p role="alert" className="p-4 break-all text-destructive">
+              {error}
+            </p>
+          ) : !changes ? (
+            <DelayedLoadingStatus className="p-4" label={t('svn.loading', 'Loading…')} />
+          ) : changes.length === 0 ? (
+            <p className="p-4 text-muted-foreground">
+              {t('svn.noChanges', 'No visible changes in this directory.')}
+            </p>
+          ) : null}
+          {changes?.map((file) => (
             <Button
               key={file.path}
               variant="ghost-inset"
@@ -100,7 +132,15 @@ function ChangedFiles({ id, entry }: { id: string; entry: SvnRevision }) {
 const columns =
   'grid grid-cols-[6rem_7rem_10rem_minmax(0,1fr)] items-center gap-2 px-4 text-xs @max-[54rem]/rail-page:grid-cols-[5rem_minmax(0,1fr)_minmax(0,2fr)]'
 
-export function ProjectHistory({ id, refresh }: { id: string; refresh: number }) {
+export function ProjectHistory({
+  id,
+  refresh,
+  onLatest
+}: {
+  id: string
+  refresh: number
+  onLatest?: (id: string, latest: SvnRevision | null | 'error') => void
+}) {
   const t = useTranslate()
   const [rows, setRows] = useState<SvnRevision[]>([])
   const [revision, setRevision] = useState<number>()
@@ -114,42 +154,56 @@ export function ProjectHistory({ id, refresh }: { id: string; refresh: number })
     const before = page?.refresh === refresh ? page.before : undefined
     let cancelled = false
     let running = false
-    async function load(cursor?: number) {
+    async function load(cursor?: number, summaryOnly = false) {
       if (running) {
         return
       }
       running = true
-      setBusy(true)
-      setError('')
+      if (!summaryOnly) {
+        setBusy(true)
+        setError('')
+      }
       try {
-        const next = await window.api.svnBoard.log(id, cursor)
+        const next = await window.api.svnBoard.log(id, cursor, summaryOnly)
         if (cancelled) {
           return
         }
-        setRows((old) => (cursor ? [...old, ...next] : next))
-        setMore(next.length === 50)
+        if (!cursor) {
+          onLatest?.(id, next[0] ?? null)
+        }
+        if (!summaryOnly) {
+          setRows((old) => (cursor ? [...old, ...next] : next))
+          setMore(next.length === 50)
+        }
       } catch (reason) {
         if (!cancelled) {
-          setError(errorMessage(reason))
+          if (!cursor) {
+            onLatest?.(id, 'error')
+          }
+          if (!summaryOnly) {
+            setError(errorMessage(reason))
+          }
         }
-      } finally {
-        running = false
-        if (!cancelled) {
-          setBusy(false)
-        }
+      }
+      running = false
+      if (!cancelled) {
+        setBusy(false)
       }
     }
     void load(before)
-    const timer = setInterval(() => {
-      if (!document.hidden && !before) {
-        void load()
+    const stop = installWindowVisibilityInterval({
+      intervalMs: 300000,
+      run: () => {
+        if (!before || onLatest) {
+          void load(undefined, !!before)
+        }
       }
-    }, 300000)
+    })
     return () => {
       cancelled = true
-      clearInterval(timer)
+      stop()
     }
-  }, [id, page, refresh])
+  }, [id, page, refresh, onLatest])
   return (
     <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[42%_1fr]">
       <div className="scrollbar-sleek overflow-auto">
@@ -216,7 +270,9 @@ export function ProjectHistory({ id, refresh }: { id: string; refresh: number })
           )
         )}
       </div>
-      {selected && <ChangedFiles key={selected.revision} id={id} entry={selected} />}
+      {selected && (
+        <ChangedFiles key={`${selected.revision}:${refresh}`} id={id} entry={selected} />
+      )}
     </div>
   )
 }

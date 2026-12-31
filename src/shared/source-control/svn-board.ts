@@ -5,6 +5,25 @@ export type SvnProject = {
   name: string
   url: string
   username: string
+  connectionUrl?: string
+  temporary?: boolean
+}
+
+export type SvnDirectory = { id: string; name: string; path: string }
+export type SvnBrowser = {
+  root: string
+  uuid: string
+  directory: SvnDirectory
+}
+export type SvnClient = {
+  source: SvnExecutableSource
+  version: string
+}
+export type SvnBoardState = {
+  projects: SvnProject[]
+  client?: SvnClient
+  clientError?: string
+  storageError?: string
 }
 
 export type SvnChange = {
@@ -18,15 +37,21 @@ export type SvnRevision = {
   author: string
   date: string
   message: string
-  changes: SvnChange[]
 }
 
 export type SvnBoardApi = {
-  list(): Promise<{ projects: SvnProject[]; installed: boolean; source?: SvnExecutableSource }>
-  save(
-    project: Omit<SvnProject, 'id'> & { id?: string; password: string; reuse?: string }
-  ): Promise<SvnProject>
+  list(): Promise<SvnBoardState>
+  connect(input: {
+    url: string
+    username: string
+    password: string
+    reuse?: string
+  }): Promise<SvnBrowser>
+  directories(id: string): Promise<SvnDirectory[]>
+  disconnect(id: string): Promise<void>
+  watch(ids: string[]): Promise<string>
   remove(id: string): Promise<void>
-  log(id: string, before?: number): Promise<SvnRevision[]>
+  log(id: string, before?: number, latestOnly?: boolean): Promise<SvnRevision[]>
+  changes(id: string, revision: number): Promise<SvnChange[]>
   diff(id: string, revision: number, change: SvnChange): Promise<string>
 }

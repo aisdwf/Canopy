@@ -1,203 +1,193 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useRequiredField } from '@/components/ui/field-error'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { SvnProject } from '../../../../../shared/source-control/svn-board'
+import type { SvnBrowser, SvnProject } from '../../../../../shared/source-control/svn-board'
+import { DirectoryBrowser } from './DirectoryBrowser'
 
 export function ProjectSettings({
   project,
-  projects,
   onClose,
-  onSaved
+  onSaved,
+  installed,
+  refresh
 }: {
   project?: SvnProject
-  projects: SvnProject[]
   onClose: () => void
   onSaved: (id?: string) => void
+  installed: boolean
+  refresh: number
 }) {
   const t = useTranslate()
-  const [name, setName] = useState(project?.name ?? '')
-  const [url, setUrl] = useState(project?.url ?? '')
+  const [url, setUrl] = useState(project?.connectionUrl ?? project?.url ?? '')
   const [username, setUsername] = useState(project?.username ?? '')
   const [password, setPassword] = useState('')
-  const [reuse, setReuse] = useState('manual')
+  const [browser, setBrowser] = useState<SvnBrowser>()
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState('')
-  const nameField = useRequiredField(name)
   const urlField = useRequiredField(url)
-  const accounts = projects.filter((item) => item.username && item.id !== project?.id)
-  const account = accounts.find((item) => item.id === reuse)
-  async function save() {
-    if (busy) {
+  const connected = useRef<string | undefined>(undefined)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (connected.current) {
+        void window.api.svnBoard.disconnect(connected.current)
+      }
+    }
+  }, [])
+  async function submit() {
+    if (busy || (!removing && !urlField.validate())) {
       return
     }
-    if (!removing && (!nameField.validate() || !urlField.validate())) {
-      return
-    }
-    setBusy(true)
     setError('')
+    setBusy(true)
     try {
       if (removing && project) {
         await window.api.svnBoard.remove(project.id)
         onSaved()
-      } else {
-        const saved = await window.api.svnBoard.save({
-          id: project?.id,
-          name,
-          url,
-          username: account?.username ?? username,
-          password: account ? '' : password,
-          reuse: account?.id
-        })
-        onSaved(saved.id)
+        return
       }
+      const next = await window.api.svnBoard.connect({
+        url,
+        username,
+        password,
+        reuse: project?.username === username && !password ? project.id : undefined
+      })
+      if (!mounted.current) {
+        await window.api.svnBoard.disconnect(next.directory.id)
+        return
+      }
+      connected.current = next.directory.id
+      setBrowser(next)
     } catch (reason) {
       setError(errorMessage(reason))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
+  }
+  if (browser) {
+    return (
+      <DirectoryBrowser
+        browser={browser}
+        refresh={refresh}
+        onSaved={onSaved}
+        onBack={() => {
+          void window.api.svnBoard.disconnect(browser.directory.id)
+          connected.current = undefined
+          setBrowser(undefined)
+        }}
+      />
+    )
   }
   return (
-    <form
-      className="rail-page-row-gutter max-w-xl space-y-4 py-5"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
-    >
-      <h2 className="text-sm font-medium">
-        {project ? t('svn.configure', 'Project settings') : t('svn.watch', 'Watch project')}
-      </h2>
-      <fieldset disabled={busy || removing} className="space-y-3">
-        <div className="space-y-1">
-          <Label htmlFor="svn-name">{t('svn.name', 'Project name')}</Label>
-          <Input
-            id="svn-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            {...nameField.props}
-          />
-          {nameField.hint}
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="svn-url">{t('svn.url', 'Repository or directory URL')}</Label>
-          <Input
-            id="svn-url"
-            variant="code"
-            spellCheck={false}
-            value={url}
-            placeholder="https://svn.example.com/project/client/trunk"
-            onChange={(event) => setUrl(event.target.value)}
-            {...urlField.props}
-          />
-          {urlField.hint}
-        </div>
-        {accounts.length > 0 && (
+    <RailPageScroll className="scrollbar-sleek overflow-y-auto">
+      <form
+        className="rail-page-row-gutter max-w-xl space-y-4 py-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <fieldset disabled={busy || removing} className="space-y-3">
           <div className="space-y-1">
-            <Label htmlFor="svn-account">{t('svn.auth', 'Authentication')}</Label>
-            <Select value={reuse} onValueChange={setReuse} disabled={busy || removing}>
-              <SelectTrigger id="svn-account" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="manual">{t('svn.manual', 'Project credentials')}</SelectItem>
-                {accounts.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.name} · {item.username} · {new URL(item.url).host}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="svn-url">{t('svn.url', 'SVN URL')}</Label>
+            <Input
+              id="svn-url"
+              variant="code"
+              spellCheck={false}
+              value={url}
+              placeholder={t('svn.urlExample', 'https://svn.example.com/svn/project')}
+              onChange={(event) => setUrl(event.target.value)}
+              {...urlField.props}
+            />
+            {urlField.hint}
+            <p className="text-xs text-muted-foreground">
+              {t('svn.urlHint', 'Enter a repository or any directory you can access.')}
+            </p>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="svn-user">{t('svn.username', 'Username')}</Label>
+            <Input
+              id="svn-user"
+              autoComplete="off"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="svn-password">{t('svn.password', 'SVN password')}</Label>
+            <Input
+              id="svn-password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {project?.username
+                ? t('svn.keep', 'Leave blank to keep the password for this server and username.')
+                : t(
+                    'svn.optional',
+                    'Leave both fields blank to use the SVN client’s authentication.'
+                  )}
+            </p>
+          </div>
+        </fieldset>
+        {project && (
+          <p className="text-xs break-all text-muted-foreground">
+            {removing
+              ? t('svn.forget', 'Stop watching this directory?')
+              : t('svn.watching', 'Watching')}{' '}
+            · {project.url}
+          </p>
         )}
-        {!account && (
-          <>
-            <div className="space-y-1">
-              <Label htmlFor="svn-user">{t('svn.username', 'Username')}</Label>
-              <Input
-                id="svn-user"
-                autoComplete="off"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="svn-password">{t('svn.password', 'SVN password')}</Label>
-              <Input
-                id="svn-password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                {project?.username
-                  ? t('svn.keep', 'Leave blank to keep the password for this server and username.')
-                  : t(
-                      'svn.optional',
-                      'Leave both fields blank to use the SVN client’s authentication.'
-                    )}
-              </p>
-            </div>
-          </>
+        {error && (
+          <p role="alert" className="text-xs break-all text-destructive">
+            {error}
+          </p>
         )}
-      </fieldset>
-      {removing && (
-        <p className="text-sm">
-          {t('svn.forget', 'Remove this project and its saved credentials from the board?')}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-xs break-all text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {project && !removing && (
+        <div className="flex flex-wrap items-center gap-2">
+          {project && !removing && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setRemoving(true)}
+            >
+              {t('svn.remove', 'Stop watching')}
+            </Button>
+          )}
+          <span className="flex-1" />
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={busy}
-            onClick={() => setRemoving(true)}
+            onClick={() => (removing ? setRemoving(false) : onClose())}
           >
-            {t('svn.remove', 'Stop watching')}
+            {t('svn.cancel', 'Cancel')}
           </Button>
-        )}
-        <span className="flex-1" />
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => (removing ? setRemoving(false) : onClose())}
-        >
-          {t('svn.cancel', 'Cancel')}
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          variant={removing ? 'destructive' : 'default'}
-          disabled={busy}
-        >
-          {busy
-            ? t('svn.busy', 'Running SVN…')
-            : removing
+          <Button
+            type="submit"
+            size="sm"
+            variant={removing ? 'destructive' : 'default'}
+            disabled={busy || (!installed && !removing)}
+          >
+            {removing
               ? t('svn.remove', 'Stop watching')
-              : t('svn.save', 'Verify and save')}
-        </Button>
-      </div>
-    </form>
+              : busy
+                ? t('svn.connecting', 'Connecting to SVN…')
+                : t('svn.connect', 'Connect to SVN')}
+          </Button>
+        </div>
+      </form>
+    </RailPageScroll>
   )
 }

@@ -15,6 +15,7 @@ export type ResolveSvnOptions = {
   platform?: NodeJS.Platform
   findOnPath?: (binary: string) => Promise<string | null>
   findBundled?: () => string | null
+  accepts?: (client: ResolvedSvn) => Promise<boolean>
 }
 
 async function isRunnableFile(candidate: string, platform: NodeJS.Platform): Promise<boolean> {
@@ -38,20 +39,53 @@ async function isRunnableFile(candidate: string, platform: NodeJS.Platform): Pro
 
 export async function resolveSvn(options: ResolveSvnOptions = {}): Promise<ResolvedSvn | null> {
   const platform = options.platform ?? process.platform
+  const accepts = options.accepts ?? (async () => true)
   const custom = options.customPath?.trim()
-  if (custom && (await isRunnableFile(custom, platform))) {
+  if (
+    custom &&
+    (await isRunnableFile(custom, platform)) &&
+    (await accepts({ executable: custom, source: 'custom' }))
+  ) {
     return { executable: custom, source: 'custom' }
   }
   const binary = platform === 'win32' ? 'svn.exe' : 'svn'
   const onPath = await (options.findOnPath ?? resolveCommandOnLocalPath)(binary)
-  if (onPath) {
+  if (onPath && (await accepts({ executable: onPath, source: 'path' }))) {
     return { executable: onPath, source: 'path' }
   }
   const bundled = (options.findBundled ?? (() => resolveBundledSvnPath(platform, process.arch)))()
-  if (bundled) {
+  if (bundled && (await accepts({ executable: bundled, source: 'bundled' }))) {
     return { executable: bundled, source: 'bundled' }
   }
   return null
+}
+
+export async function probeSvn(customPath?: string) {
+  let version = ''
+  const failures: string[] = []
+  const client = await resolveSvn({
+    customPath,
+    async accepts(candidate) {
+      try {
+        const { stdout } = await execFileCapture(candidate.executable, ['--version', '--quiet'], {
+          windowsHide: true,
+          timeout: 5000,
+          maxBuffer: 4096,
+          encoding: null
+        })
+        const match = /^(\d+)\.(\d+)\.\d+/.exec(decode(stdout).trim())
+        if (match && (Number(match[1]) > 1 || (match[1] === '1' && Number(match[2]) >= 10))) {
+          version = match[0]
+          return true
+        }
+        failures.push(`${candidate.executable} 需要 SVN 1.10 或更高版本。`)
+      } catch {
+        failures.push(`${candidate.executable} 无法启动，请检查程序及其依赖。`)
+      }
+      return false
+    }
+  })
+  return { client, version, error: failures.join(' ') }
 }
 
 export async function svnCommand(
@@ -65,6 +99,10 @@ export async function svnCommand(
       '找不到 svn。请在设置中指定 svn 路径，或安装 Subversion 命令行工具并加入 PATH。'
     )
   }
+  return svnRunner(resolved, directory, signal)
+}
+
+export function svnRunner(resolved: ResolvedSvn, directory?: string, signal?: AbortSignal) {
   const caBundle =
     resolved.source === 'bundled' && !process.env.SSL_CERT_FILE
       ? resolveBundledSvnCaBundle(resolved.executable)
@@ -96,6 +134,17 @@ export async function svnCommand(
       const detail = error instanceof Error && 'stderr' in error ? decode(error.stderr).trim() : ''
       if (directory && /E155007|W155007/.test(detail)) {
         throw new Error('当前目录不是 SVN 工作副本，请打开已检出的文件夹。')
+      }
+      if (!directory) {
+        if (/E230001|E230002|certificate verification failed/i.test(detail)) {
+          throw new Error(`SVN 证书验证失败，请检查服务器证书和受信任的 CA。 ${detail}`)
+        }
+        if (/E170001|E215004|E215003/.test(detail)) {
+          throw new Error(`SVN 认证失败，请检查用户名和密码。 ${detail}`)
+        }
+        if (/E175013|E220004|E220001|E170013.*forbidden/i.test(detail)) {
+          throw new Error(`当前账号无法访问该路径，请尝试有权限的子目录地址。 ${detail}`)
+        }
       }
       throw new Error(detail || 'SVN 操作超时、输出过大或执行失败。请刷新状态后再试。')
     }

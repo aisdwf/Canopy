@@ -152,9 +152,13 @@ const api = {
   gl: glApi,
   svnBoard: {
     list: () => ipcRenderer.invoke('svnBoard:list'),
-    save: (project) => ipcRenderer.invoke('svnBoard:save', project),
+    connect: (input) => ipcRenderer.invoke('svnBoard:connect', input),
+    directories: (id) => ipcRenderer.invoke('svnBoard:directories', id),
+    disconnect: (id) => ipcRenderer.invoke('svnBoard:disconnect', id),
+    watch: (ids) => ipcRenderer.invoke('svnBoard:watch', ids),
     remove: (id) => ipcRenderer.invoke('svnBoard:remove', id),
-    log: (id, before) => ipcRenderer.invoke('svnBoard:log', id, before),
+    log: (id, before, latestOnly) => ipcRenderer.invoke('svnBoard:log', id, before, latestOnly),
+    changes: (id, revision) => ipcRenderer.invoke('svnBoard:changes', id, revision),
     diff: (id, revision, file) => ipcRenderer.invoke('svnBoard:diff', id, revision, file)
   },
   giteaBoard: {

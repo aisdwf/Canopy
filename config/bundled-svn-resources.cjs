@@ -1,3 +1,4 @@
+const { execFileSync } = require('node:child_process')
 const { chmodSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
 
@@ -49,6 +50,21 @@ function finalizePackagedSvn(resourcesDir, options = {}) {
     return
   }
   chmodSync(binaryPath, 0o755)
+  if (process.platform === 'win32') {
+    const output = execFileSync(binaryPath, ['--version'], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 10000,
+      env: { ...process.env, PATH: join(process.env.SystemRoot || 'C:\\Windows', 'System32') }
+    })
+    if (
+      !/\b1\.\d{2,}\.\d+/.test(output.split('\n')[0]) ||
+      !output.includes('ra_serf') ||
+      !output.includes('ra_svn')
+    ) {
+      throw new Error('Bundled SVN requires version 1.10+ with HTTP(S) and svn:// support')
+    }
+  }
 }
 
 module.exports = {
