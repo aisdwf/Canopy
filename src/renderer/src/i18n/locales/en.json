@@ -28496,6 +28496,7 @@
     }
   },
   "common": {
+    "rename": "Rename",
     "new": "New",
     "search": "Search",
     "loading": "Loading…",

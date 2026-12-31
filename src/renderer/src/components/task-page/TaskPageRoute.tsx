@@ -1,3 +1,5 @@
+import { runWithFinally } from '@/lib/run-with-finally'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ListChecks, Settings2 } from 'lucide-react'
@@ -61,37 +63,37 @@ function GiteaPage(): React.JSX.Element {
       busy = true
       setLoading(true)
       setFailed(false)
-      try {
-        const connection = await window.api.giteaBoard.status()
-        if (cancelled) {
-          return
+      await runWithFinally(
+        async () => {
+          try {
+            const connection = await window.api.giteaBoard.status()
+            if (cancelled) {
+              return
+            }
+            setStatus(connection)
+            const next = connection.configured ? await window.api.giteaBoard.load() : undefined
+            if (!cancelled) {
+              setSnapshot(next)
+              setSelected((id) => (next?.issues.some((issue) => issue.id === id) ? id : ''))
+            }
+          } catch {
+            if (!cancelled) {
+              setFailed(true)
+            }
+          }
+        },
+        () => {
+          busy = false
+          if (!cancelled) {
+            setLoading(false)
+          }
         }
-        setStatus(connection)
-        const next = connection.configured ? await window.api.giteaBoard.load() : undefined
-        if (!cancelled) {
-          setSnapshot(next)
-          setSelected((id) => (next?.issues.some((issue) => issue.id === id) ? id : ''))
-        }
-      } catch {
-        if (!cancelled) {
-          setFailed(true)
-        }
-      } finally {
-        busy = false
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
+      )
     }
-    void load()
-    const timer = setInterval(() => {
-      if (!document.hidden) {
-        void load()
-      }
-    }, 300000)
+    const stop = installWindowVisibilityInterval({ run: () => void load(), intervalMs: 300_000 })
     return () => {
       cancelled = true
-      clearInterval(timer)
+      stop()
     }
   }, [revision, web])
 

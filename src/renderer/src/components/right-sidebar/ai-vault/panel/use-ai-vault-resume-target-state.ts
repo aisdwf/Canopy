@@ -1,12 +1,13 @@
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function useAiVaultResumeTargetState() {
-  return useAppStore(
+  return useAppStoreFields(
+    ['projects', 'settings', 'folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
     useShallow((state) => ({
       projects: state.projects,
       settings: state.settings,

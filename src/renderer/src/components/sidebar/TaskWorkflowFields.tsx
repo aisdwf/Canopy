@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -97,52 +98,59 @@ export function TaskWorkflowFields({
     setLoading(true)
     setError('')
     onChange({ ...draft, pending: true })
-    try {
-      const api = window.api.giteaBoard
-      if (!input && !direct) {
-        const { version } = await api.account()
-        const query = value.trim()
-        const args = /^#?\d+$/.test(query) ? { number: Number(query.replace('#', '')) } : { query }
-        const result = await api.finch(version, { action: 'search_issues', args })
-        if (!mounted.current) {
-          return
+    await runWithFinally(
+      async () => {
+        try {
+          const api = window.api.giteaBoard
+          if (!input && !direct) {
+            const { version } = await api.account()
+            const query = value.trim()
+            const args = /^#?\d+$/.test(query)
+              ? { number: Number(query.replace('#', '')) }
+              : { query }
+            const result = await api.finch(version, { action: 'search_issues', args })
+            if (!mounted.current) {
+              return
+            }
+            const rows = searchResult.parse(result.data).issues
+            setMatches(rows)
+            setError(rows.length ? '' : '未找到匹配的 Issue')
+            return
+          }
+          const { issue: result } = await api.preview(input ?? value.trim())
+          if (!mounted.current) {
+            return
+          }
+          const item = issueAttachment(result)
+          if (issues.some((old) => old.url?.toLowerCase() === item.url?.toLowerCase())) {
+            setError('已关联此 Issue')
+            return
+          }
+          setValue('')
+          setMatches([])
+          setReplacing(undefined)
+          if (replacing && replacing.url === namingSource && item.url) {
+            onNamingSourceChange?.(item.url)
+          }
+          onChange({
+            ...draft,
+            issues: replacing
+              ? issues.map((old) => (old === replacing ? item : old))
+              : [...issues, item],
+            pending: false
+          })
+        } catch (reason) {
+          if (!mounted.current) {
+            return
+          }
+          setError(errorMessage(reason))
+          onChange({ ...draft, pending: !!value.trim() })
         }
-        const rows = searchResult.parse(result.data).issues
-        setMatches(rows)
-        setError(rows.length ? '' : '未找到匹配的 Issue')
-        return
+      },
+      () => {
+        setLoading(false)
       }
-      const { issue: result } = await api.preview(input ?? value.trim())
-      if (!mounted.current) {
-        return
-      }
-      const item = issueAttachment(result)
-      if (issues.some((old) => old.url?.toLowerCase() === item.url?.toLowerCase())) {
-        setError('已关联此 Issue')
-        return
-      }
-      setValue('')
-      setMatches([])
-      setReplacing(undefined)
-      if (replacing && replacing.url === namingSource && item.url) {
-        onNamingSourceChange?.(item.url)
-      }
-      onChange({
-        ...draft,
-        issues: replacing
-          ? issues.map((old) => (old === replacing ? item : old))
-          : [...issues, item],
-        pending: false
-      })
-    } catch (reason) {
-      if (!mounted.current) {
-        return
-      }
-      setError(errorMessage(reason))
-      onChange({ ...draft, pending: !!value.trim() })
-    } finally {
-      setLoading(false)
-    }
+    )
   }
   const issueField = (
     <fieldset className="min-w-0 space-y-1 text-xs" disabled={blocked}>

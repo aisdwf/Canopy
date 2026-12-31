@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,7 +58,9 @@ export function useTaskName({
     if (prefix && summary.startsWith(prefix)) {
       summary = summary.slice(prefix.length)
     }
-    summary ||= suggestedSummary(source?.title ?? '')
+    if (!summary) {
+      summary = suggestedSummary(source?.title ?? '')
+    }
   }
   const [type, ...rest] = summary.trim().split('/')
   const normalized = summarySlug(
@@ -125,43 +128,53 @@ export function TaskNameField({
     pending.current = requestId
     setBusy(true)
     setError('')
-    try {
-      const config = await window.api.harness.load()
-      const model = config.models[0]
-      if (!model) {
-        throw new Error('请先配置 Finch 模型')
-      }
-      const { issue: detail } = await window.api.giteaBoard.preview(url)
-      if (pending.current !== requestId) {
-        return
-      }
-      const reply = await window.api.harness.complete({
-        requestId,
-        revision: config.revision,
-        modelId: model.id,
-        workspace: '',
-        localWorkspace: false,
-        summarizeTitle: 'worktree',
-        thinking: 'nothink',
-        messages: [{ role: 'user', content: `${detail.title}\n${detail.body.slice(0, 2000)}` }]
-      })
-      const value = reply.content?.trim().toLowerCase()
-      if (!value || value.length > 64 || !/^[a-z][a-z0-9]*(-[a-z0-9]+){1,5}$/.test(value)) {
-        throw new Error('无效的工作树摘要')
-      }
-      if (pending.current === requestId) {
-        onSummary(value)
-      }
-    } catch {
+    function reportFailure() {
       if (pending.current === requestId) {
         setError('Finch 未能生成摘要，请手动填写或重试。')
       }
-    } finally {
-      if (pending.current === requestId) {
-        pending.current = null
-        setBusy(false)
-      }
     }
+    await runWithFinally(
+      async () => {
+        try {
+          const config = await window.api.harness.load()
+          const model = config.models[0]
+          if (!model) {
+            reportFailure()
+            return
+          }
+          const { issue: detail } = await window.api.giteaBoard.preview(url)
+          if (pending.current !== requestId) {
+            return
+          }
+          const reply = await window.api.harness.complete({
+            requestId,
+            revision: config.revision,
+            modelId: model.id,
+            workspace: '',
+            localWorkspace: false,
+            summarizeTitle: 'worktree',
+            thinking: 'nothink',
+            messages: [{ role: 'user', content: `${detail.title}\n${detail.body.slice(0, 2000)}` }]
+          })
+          const value = reply.content?.trim().toLowerCase()
+          if (!value || value.length > 64 || !/^[a-z][a-z0-9]*(-[a-z0-9]+){1,5}$/.test(value)) {
+            reportFailure()
+            return
+          }
+          if (pending.current === requestId) {
+            onSummary(value)
+          }
+        } catch {
+          reportFailure()
+        }
+      },
+      () => {
+        if (pending.current === requestId) {
+          pending.current = null
+          setBusy(false)
+        }
+      }
+    )
   }
   return (
     <>

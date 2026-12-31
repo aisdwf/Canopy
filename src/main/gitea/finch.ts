@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { toolSchemas } from '../../shared/harness-tools'
 import type { FinchGiteaResult } from '../../shared/source-control/gitea-board'
 import { parseGiteaReference } from '../../shared/source-control/gitea-workflow'
@@ -8,38 +9,44 @@ import { requestJsonAtBase } from './api-request'
 import type { BoardCredentials } from './issue-board'
 import { runIssueAction } from './workflow'
 
-const requestSchema = z.strictObject({
-  action: z.enum([
-    'search_issues',
-    'get_issue',
-    'create_issue',
-    'update_issue',
-    'create_pr',
-    'link_issue'
-  ]),
-  args: z.unknown(),
-  project: z.array(z.string()).optional(),
-  vision: z.boolean().optional()
-})
-const summary = z.object({
-  number: z.number().int().positive(),
-  title: z.string(),
-  state: z.string(),
-  repository: z.object({ full_name: z.string() }).nullish(),
-  pull_request: z.unknown().optional(),
-  html_url: z.string().optional(),
-  labels: z.array(z.object({ name: z.string() })).nullish()
-})
-const event = z.object({
-  id: z.number(),
-  user: z.object({ login: z.string() }).nullish(),
-  body: z.string().nullish(),
-  type: z.string().nullish(),
-  created_at: z.string().optional(),
-  assets: asset.array().nullish(),
-  ref_issue: summary.nullish(),
-  issue_url: z.string().optional()
-})
+const requestSchema = lazyZodSchema(() =>
+  z.strictObject({
+    action: z.enum([
+      'search_issues',
+      'get_issue',
+      'create_issue',
+      'update_issue',
+      'create_pr',
+      'link_issue'
+    ]),
+    args: z.unknown(),
+    project: z.array(z.string()).optional(),
+    vision: z.boolean().optional()
+  })
+)
+const summary = lazyZodSchema(() =>
+  z.object({
+    number: z.number().int().positive(),
+    title: z.string(),
+    state: z.string(),
+    repository: z.object({ full_name: z.string() }).nullish(),
+    pull_request: z.unknown().optional(),
+    html_url: z.string().optional(),
+    labels: z.array(z.object({ name: z.string() })).nullish()
+  })
+)
+const event = lazyZodSchema(() =>
+  z.object({
+    id: z.number(),
+    user: z.object({ login: z.string() }).nullish(),
+    body: z.string().nullish(),
+    type: z.string().nullish(),
+    created_at: z.string().optional(),
+    assets: asset.array().nullish(),
+    ref_issue: summary.nullish(),
+    issue_url: z.string().optional()
+  })
+)
 const limit = 15
 function repoRef(repo: string, auth: BoardCredentials) {
   return parseGiteaReference(`${repo}#1`, auth.apiBaseUrl)

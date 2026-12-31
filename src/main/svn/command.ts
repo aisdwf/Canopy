@@ -53,7 +53,9 @@ export async function resolveSvn(options: ResolveSvnOptions = {}): Promise<Resol
   if (onPath && (await accepts({ executable: onPath, source: 'path' }))) {
     return { executable: onPath, source: 'path' }
   }
-  const bundled = (options.findBundled ?? (() => resolveBundledSvnPath(platform, process.arch)))()
+  const bundled = options.findBundled
+    ? options.findBundled()
+    : await resolveBundledSvnPath(platform, process.arch)
   if (bundled && (await accepts({ executable: bundled, source: 'bundled' }))) {
     return { executable: bundled, source: 'bundled' }
   }
@@ -102,10 +104,10 @@ export async function svnCommand(
   return svnRunner(resolved, directory, signal)
 }
 
-export function svnRunner(resolved: ResolvedSvn, directory?: string, signal?: AbortSignal) {
+export async function svnRunner(resolved: ResolvedSvn, directory?: string, signal?: AbortSignal) {
   const caBundle =
     resolved.source === 'bundled' && !process.env.SSL_CERT_FILE
-      ? resolveBundledSvnCaBundle(resolved.executable)
+      ? await resolveBundledSvnCaBundle(resolved.executable)
       : null
   const env = caBundle ? { ...process.env, SSL_CERT_FILE: caBundle } : undefined
   return async (args: string[], stdin?: string) => {

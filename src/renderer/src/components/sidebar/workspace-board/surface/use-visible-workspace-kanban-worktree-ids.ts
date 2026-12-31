@@ -43,7 +43,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   repoMap
 }: UseVisibleWorkspaceKanbanWorktreeIdsParams): ReadonlySet<string> {
   const children = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
+  const worktreesByRepo = useAppStoreFields(['worktreesByRepo'], selectWorktreesByRepo)
   const repos = useAppStoreKey('repos')
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   const rawHidePoppedOutWorkspaces = useAppStoreKey('hidePoppedOutWorkspaces')

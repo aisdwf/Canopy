@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -77,20 +78,25 @@ export function IssueDetail({
     }
     setBusy(true)
     setError(undefined)
-    try {
-      const updated = await window.api.giteaBoard.issue({ issue: issue.url, ...change }, scope)
-      if (change.comment) {
-        setComment('')
-        toast.success(t('myHarness.board.posted', 'Comment posted'))
+    await runWithFinally(
+      async () => {
+        try {
+          const updated = await window.api.giteaBoard.issue({ issue: issue.url, ...change }, scope)
+          if (change.comment) {
+            setComment('')
+            toast.success(t('myHarness.board.posted', 'Comment posted'))
+          }
+          refresh(updated, Boolean(change.comment))
+        } catch {
+          setError(change.addLabels || change.removeLabel ? 'labels' : 'discussion')
+          refresh()
+        }
+      },
+      () => {
+        retry()
+        setBusy(false)
       }
-      refresh(updated, Boolean(change.comment))
-    } catch {
-      setError(change.addLabels || change.removeLabel ? 'labels' : 'discussion')
-      refresh()
-    } finally {
-      retry()
-      setBusy(false)
-    }
+    )
   }
   return (
     <RailPageScroll className="scrollbar-sleek min-h-0 flex-1 overflow-auto">

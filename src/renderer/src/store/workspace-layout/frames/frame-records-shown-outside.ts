@@ -30,7 +30,7 @@ function isEmptyRecord(record: Record<string, unknown>): boolean {
   return true
 }
 
-class WorkspaceBucketReverseIndex<T> {
+export class WorkspaceBucketReverseIndex<T> {
   private readonly slots: IndexSlot<T>[] = []
 
   constructor(

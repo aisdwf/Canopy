@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -39,28 +40,33 @@ export function ToolSettings(): React.JSX.Element {
     }
     setSaving(true)
     setError('')
-    try {
-      const models = replacesModelTools
-        ? saved.models.map(({ tools: _previous, ...model }) => model)
-        : saved.models
-      setSaved(
-        await window.api.harness.save({
-          ...saved,
-          models,
-          tools,
-          crossProjectWrites,
-          defaultPermission: permission ?? saved.defaultPermission
-        })
-      )
-      setDraft(undefined)
-      setPermission(undefined)
-      setCross(undefined)
-      toast.success(t('myHarness.toolsSaved', 'Tool settings saved'))
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setSaving(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const models = replacesModelTools
+            ? saved.models.map(({ tools: _previous, ...model }) => model)
+            : saved.models
+          setSaved(
+            await window.api.harness.save({
+              ...saved,
+              models,
+              tools,
+              crossProjectWrites,
+              defaultPermission: permission ?? saved.defaultPermission
+            })
+          )
+          setDraft(undefined)
+          setPermission(undefined)
+          setCross(undefined)
+          toast.success(t('myHarness.toolsSaved', 'Tool settings saved'))
+        } catch (reason) {
+          setError(errorMessage(reason))
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
   const descriptions: Partial<Record<SessionTool, [string, string]>> = {
     ls: ['浏览目录', '查看工作区的文件和文件夹'],

@@ -26,7 +26,7 @@ export function projectUrl(input: string) {
 }
 
 async function remote(project: Connection, args: string[], target: string, client: ResolvedSvn) {
-  const run = svnRunner(client)
+  const run = await svnRunner(client)
   const auth = project.username ? ['--username', project.username] : []
   if (project.password) {
     auth.push('--password-from-stdin')

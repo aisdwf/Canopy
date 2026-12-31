@@ -1,3 +1,5 @@
+import { WorkspaceBucketReverseIndex } from '@/store/workspace-layout/frames/frame-records-shown-outside'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { HarnessModel } from '../../../../../shared/harness'
@@ -15,6 +17,23 @@ import { requestSnapshot, stepDuration } from './harness-observation'
 import { inferenceMetrics } from '../../../../../shared/native-chat/context-inspection'
 import type { SessionStore } from './harness-store'
 
+const harnessSessions = new WorkspaceBucketReverseIndex<Tab>((tabs) =>
+  tabs.filter((tab) => tab.agentSessionAgent === 'harness').map((tab) => tab.entityId)
+)
+
+export function openHarnessTabs(sessionId: string): Tab[] {
+  const index = harnessSessions.sync(useAppStore.getState().unifiedTabsByWorktree)
+  const matches: Tab[] = []
+  for (const workspace of index.keysFor(sessionId)) {
+    for (const tab of index.get(workspace) ?? []) {
+      if (tab.agentSessionAgent === 'harness' && tab.entityId === sessionId) {
+        matches.push(tab)
+      }
+    }
+  }
+  return matches
+}
+
 export function emitHarnessSessionsChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))
@@ -26,16 +45,9 @@ export function syncOpenHarnessTabTitles(sessionId: string, title: string): void
   if (!normalized) {
     return
   }
-  const state = useAppStore.getState()
-  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
-    for (const tab of tabs) {
-      if (
-        tab.agentSessionAgent === 'harness' &&
-        tab.entityId === sessionId &&
-        tab.label !== normalized
-      ) {
-        appStoreActions.setTabLabel(tab.id, normalized)
-      }
+  for (const tab of openHarnessTabs(sessionId)) {
+    if (tab.label !== normalized) {
+      appStoreActions.setTabLabel(tab.id, normalized)
     }
   }
 }

@@ -1,4 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs'
+import { access, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -79,6 +80,28 @@ export function bundledRipgrepCommand(options: { wsl?: boolean } = {}): string {
   if (resolved) {
     return resolved
   }
+  return fallbackCommand(os, platform)
+}
+
+export async function localRipgrepCommand(): Promise<string> {
+  const platform = toBundledRipgrepPlatform(process.platform, process.arch)
+  if (platform && !resolvedPaths.has(platform)) {
+    let found: string | null = null
+    for (const path of candidatePaths(platform)) {
+      try {
+        await access(path)
+      } catch {
+        continue
+      }
+      found = await realpath(path).catch(() => path)
+      break
+    }
+    resolvedPaths.set(platform, found)
+  }
+  return (platform && resolvedPaths.get(platform)) ?? fallbackCommand(process.platform, platform)
+}
+
+function fallbackCommand(os: NodeJS.Platform, platform: BundledRipgrepPlatform | null): string {
   if (!isPackagedApp()) {
     return PATH_RIPGREP_COMMAND
   }

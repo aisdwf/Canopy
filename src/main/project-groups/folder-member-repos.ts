@@ -10,10 +10,20 @@ import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../shared/file-access/cross-platform-path'
-import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
+import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { createLocalProjectRecord } from '../workspaces/catalog/local-project-record'
 import { blockedWslGitForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
+
+export async function isMemberRepoRoot(path: string): Promise<boolean> {
+  const output = await runTaskFolderGit(path, [
+    'rev-parse',
+    '--is-inside-work-tree',
+    '--is-bare-repository',
+    '--show-prefix'
+  ]).catch(() => '')
+  return output === 'true\nfalse' || output === 'false\ntrue'
+}
 
 export function registerMemberRepo(
   store: Pick<Store, 'getRepos' | 'addRepo'>,
@@ -87,12 +97,7 @@ export async function registerSavedFolderMembers(store: Store): Promise<boolean>
       if (!rootPath || !memberPath || !relativePathInsideRoot(rootPath, memberPath)) {
         continue
       }
-      const git = await inspectGitRepoForRegistrationAsync(path).catch(() => null)
-      if (
-        !git?.isRepo ||
-        git.ownershipError ||
-        normalizeRuntimePathForComparison(git.rootPath) !== normalizeRuntimePathForComparison(path)
-      ) {
+      if (!(await isMemberRepoRoot(path))) {
         continue
       }
       const current = store.getProjects().find((candidate) => candidate.id === project.id)

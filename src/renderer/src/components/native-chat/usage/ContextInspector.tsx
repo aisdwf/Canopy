@@ -1,10 +1,9 @@
-import { getIntlLocale } from '@/i18n/i18n'
 import { useMemo, useState } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ContextEntry } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   groupContextEntries,
@@ -95,6 +94,7 @@ function ContextGroup({
   filter: string
 }) {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const entries =
     !filter || name.toLowerCase().includes(filter)
       ? group.entries
@@ -140,7 +140,7 @@ function ContextGroup({
               </span>
               <span className="shrink-0 tabular-nums text-muted-foreground">
                 {entry.tokens == null && '≈'}
-                {Math.round(entry.count * scale).toLocaleString(getIntlLocale())}
+                {Math.round(entry.count * scale).toLocaleString(locale)}
               </span>
             </CollapsibleTrigger>
             <CollapsibleContent>

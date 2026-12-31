@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useMemo, useState } from 'react'
 import { GitBranch, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -135,14 +136,19 @@ export function BindExistingWorktree({
       return
     }
     setBusy(true)
-    try {
-      await attachWorkflowIssues(worktree, [issueAttachment(issue)])
-      setOpen(false)
-    } catch (error) {
-      toast.error(String(error))
-    } finally {
-      setBusy(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          await attachWorkflowIssues(worktree, [issueAttachment(issue)])
+          setOpen(false)
+        } catch (error) {
+          toast.error(String(error))
+        }
+      },
+      () => {
+        setBusy(false)
+      }
+    )
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>

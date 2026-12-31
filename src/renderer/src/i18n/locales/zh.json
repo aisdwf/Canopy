@@ -28301,6 +28301,7 @@
     }
   },
   "common": {
+    "rename": "重命名",
     "new": "新建",
     "search": "搜索",
     "loading": "加载中…",

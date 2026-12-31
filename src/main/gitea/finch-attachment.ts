@@ -1,11 +1,14 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { FinchGiteaResult } from '../../shared/source-control/gitea-board'
 import { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { giteaAuthHeadersForBaseUrl } from './auth-config'
 import type { BoardCredentials } from './issue-board'
 
-export const asset = z.object({ uuid: z.uuid(), name: z.string(), size: z.number() })
+export const asset = lazyZodSchema(() =>
+  z.object({ uuid: z.uuid(), name: z.string(), size: z.number() })
+)
 
 export async function readAttachment(
   auth: BoardCredentials,

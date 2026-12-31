@@ -1,4 +1,4 @@
-import { getIntlLocale } from '@/i18n/i18n'
+import { useIntlLocale } from '@/i18n/use-translate'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -250,6 +250,7 @@ export function Events({
   select: (index: number) => void
 }) {
   const l = useFinchLabels()
+  const locale = useIntlLocale()
   const longest = points.reduce((a, b) => (a.duration >= b.duration ? a : b))
   const events: { index: number; label: string; detail: string; callIndex?: number }[] = [
     { index: longest.index, label: l.longest, detail: duration(longest.duration) }
@@ -273,7 +274,7 @@ export function Events({
     events.push({
       index: peak,
       label: l.growth,
-      detail: `+${growth.toLocaleString(getIntlLocale())}`
+      detail: `+${growth.toLocaleString(locale)}`
     })
   }
   const executed = runs.filter((run) => run.status !== 'skipped')

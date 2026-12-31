@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { SvnDiff } from '@/components/SvnDiff'
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -111,21 +112,26 @@ export function WorkingCopyPanel({ directory, run }: { directory: string; run: R
       setSelected([])
       setCurrent(undefined)
       setStatus(undefined)
-      try {
-        const result = await run({ action: 'status' }, undefined, signal)
-        if (!signal?.aborted && result.action === 'status') {
-          setStatus(result)
-          setCurrent(result.entries[0])
+      await runWithFinally(
+        async () => {
+          try {
+            const result = await run({ action: 'status' }, undefined, signal)
+            if (!signal?.aborted && result.action === 'status') {
+              setStatus(result)
+              setCurrent(result.entries[0])
+            }
+          } catch (reason) {
+            if (!signal?.aborted) {
+              setError(errorMessage(reason))
+            }
+          }
+        },
+        () => {
+          if (!signal?.aborted) {
+            setBusy(false)
+          }
         }
-      } catch (reason) {
-        if (!signal?.aborted) {
-          setError(errorMessage(reason))
-        }
-      } finally {
-        if (!signal?.aborted) {
-          setBusy(false)
-        }
-      }
+      )
     },
     [run]
   )
@@ -140,19 +146,24 @@ export function WorkingCopyPanel({ directory, run }: { directory: string; run: R
     setBusy(true)
     setOutput('')
     setError('')
-    try {
-      const result = await run(operation, true)
-      if ('output' in result) {
-        setOutput(result.output)
+    await runWithFinally(
+      async () => {
+        try {
+          const result = await run(operation, true)
+          if ('output' in result) {
+            setOutput(result.output)
+          }
+          if (operation.action === 'commit') {
+            setMessage('')
+          }
+        } catch (reason) {
+          setError(errorMessage(reason))
+        }
+      },
+      async () => {
+        await refresh()
       }
-      if (operation.action === 'commit') {
-        setMessage('')
-      }
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      await refresh()
-    }
+    )
   }
   const labels: Record<string, string> = {
     modified: t('svn.modified', 'Modified'),

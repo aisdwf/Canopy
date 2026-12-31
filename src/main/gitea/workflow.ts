@@ -1,33 +1,38 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { parseGiteaReference, type WorkflowIssue } from '../../shared/source-control/gitea-workflow'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { giteaAuthHeadersForBaseUrl } from './auth-config'
 import { requestJsonAtBase } from './api-request'
 import { pages, type BoardCredentials } from './issue-board'
 
-const action = z.strictObject({
-  issue: z.string().min(1),
-  state: z.enum(['closed', 'open']).optional(),
-  comment: z.string().trim().min(1).optional(),
-  addLabels: z.array(z.string().trim().min(1)).optional(),
-  removeLabel: z.string().min(1).optional(),
-  dependsOnIssueForPr: z.string().min(1).optional()
-})
-const label = z.object({ id: z.number().int().positive(), name: z.string() })
+const action = lazyZodSchema(() =>
+  z.strictObject({
+    issue: z.string().min(1),
+    state: z.enum(['closed', 'open']).optional(),
+    comment: z.string().trim().min(1).optional(),
+    addLabels: z.array(z.string().trim().min(1)).optional(),
+    removeLabel: z.string().min(1).optional(),
+    dependsOnIssueForPr: z.string().min(1).optional()
+  })
+)
+const label = lazyZodSchema(() => z.object({ id: z.number().int().positive(), name: z.string() }))
 export async function repositoryLabels(auth: BoardCredentials, issue: string) {
   const ref = parseGiteaReference(issue, auth.apiBaseUrl)
   return label.array().parse(await pages(auth, `/repos/${ref.path}/labels`))
 }
 
-const issueSchema = z.object({
-  id: z.number(),
-  number: z.number(),
-  title: z.string(),
-  body: z.string().nullish(),
-  state: z.enum(['closed', 'open']),
-  labels: label.array().nullish(),
-  pull_request: z.unknown().optional()
-})
+const issueSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.number(),
+    number: z.number(),
+    title: z.string(),
+    body: z.string().nullish(),
+    state: z.enum(['closed', 'open']),
+    labels: label.array().nullish(),
+    pull_request: z.unknown().optional()
+  })
+)
 
 export async function runIssueAction(
   auth: BoardCredentials,

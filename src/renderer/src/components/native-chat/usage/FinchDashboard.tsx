@@ -1,5 +1,5 @@
 import { FinchLivePhase } from '../harness/FinchLivePhase'
-import { getIntlLocale } from '@/i18n/i18n'
+import { useIntlLocale } from '@/i18n/use-translate'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +30,7 @@ function RequestBrowser({
   select
 }: Data & { index: number; select: (index: number) => void }) {
   const l = useFinchLabels()
+  const locale = useIntlLocale()
   const [base, setBase] = useState(-1)
   const step = steps[index]
   const compare = step.status === 'ok' && steps[base]?.status === 'ok' && base !== index
@@ -110,13 +111,13 @@ function RequestBrowser({
           </span>
         )}
         <span>
-          {l.totalInput} {step.inputTokens?.toLocaleString(getIntlLocale()) ?? '—'}
+          {l.totalInput} {step.inputTokens?.toLocaleString(locale) ?? '—'}
         </span>
         <span>
-          {l.cached} {step.cachedInputTokens?.toLocaleString(getIntlLocale()) ?? '—'}
+          {l.cached} {step.cachedInputTokens?.toLocaleString(locale) ?? '—'}
         </span>
         <span>
-          {l.output} {step.outputTokens?.toLocaleString(getIntlLocale()) ?? '—'}
+          {l.output} {step.outputTokens?.toLocaleString(locale) ?? '—'}
         </span>
       </div>
       <div className="scrollbar-sleek max-h-[32rem] space-y-2 overflow-y-auto">
@@ -183,6 +184,7 @@ export function FinchDashboard({
   action
 }: Data & { live?: LivePhase; compact?: boolean; action?: ReactNode }) {
   const l = useFinchLabels()
+  const locale = useIntlLocale()
   const { points, turns, runs, total } = useMemo(
     () => summarizeSteps(steps, messages),
     [steps, messages]
@@ -262,7 +264,7 @@ export function FinchDashboard({
                     {l.reasoning}{' '}
                     {step.decode?.reasoning ? `≈ ${duration(step.decode.reasoning)}` : l.unsplit}
                     {step.reasoningTokens != null &&
-                      ` · ${step.reasoningTokens.toLocaleString(getIntlLocale())} ${l.tokenUnit}`}
+                      ` · ${step.reasoningTokens.toLocaleString(locale)} ${l.tokenUnit}`}
                   </span>
                 ) : null}
                 <Button

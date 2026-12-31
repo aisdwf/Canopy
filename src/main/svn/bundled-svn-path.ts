@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { realpath, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -47,39 +47,41 @@ function candidatePaths(platform: BundledSvnPlatform): string[] {
   return candidates
 }
 
-function isRegularFile(path: string): boolean {
-  try {
-    return statSync(path).isFile()
-  } catch {
-    return false
+async function firstRegularFile(candidates: string[]): Promise<string | null> {
+  for (const path of candidates) {
+    const info = await stat(path).catch(() => null)
+    if (info?.isFile()) {
+      return path
+    }
   }
+  return null
 }
 
-export function resolveBundledSvnPath(
+export async function resolveBundledSvnPath(
   os: NodeJS.Platform = process.platform,
   arch: string = process.arch
-): string | null {
+): Promise<string | null> {
   const platform = toBundledSvnPlatform(os, arch)
   if (!platform) {
     return null
   }
-  const found = candidatePaths(platform).find((candidate) => isRegularFile(candidate))
+  const found = await firstRegularFile(candidatePaths(platform))
   if (!found) {
     return null
   }
   try {
-    return realpathSync(found)
+    return await realpath(found)
   } catch {
     return found
   }
 }
 
-export function resolveBundledSvnCaBundle(executable: string): string | null {
+export function resolveBundledSvnCaBundle(executable: string): Promise<string | null> {
   const binDir = dirname(executable)
   const candidates = [
     join(binDir, 'ca-bundle.crt'),
     join(binDir, '..', 'ca-bundle.crt'),
     join(binDir, '..', 'etc', 'ssl', 'cert.pem')
   ]
-  return candidates.find((candidate) => existsSync(candidate) && isRegularFile(candidate)) ?? null
+  return firstRegularFile(candidates)
 }

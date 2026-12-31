@@ -189,6 +189,59 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
       t
     ]
   )
+  const send: NativeChatStructuredComposerTransport['send'] = async (
+    text,
+    attachments,
+    request
+  ) => {
+    if (
+      !workspace ||
+      !root ||
+      !tab ||
+      !model ||
+      !config ||
+      (!text.trim() && !attachments.length) ||
+      hydrationFailed ||
+      store.getState().running ||
+      store.getState().rewinding ||
+      store.getState().hydrating
+    ) {
+      return false
+    }
+    const before = store.getState()
+    const images = attachments.length
+      ? await readHarnessImages(attachments, sessionId, target)
+      : undefined
+    if (
+      !composerRef.current ||
+      store.getState().running ||
+      store.getState().rewinding ||
+      before.messages !== store.getState().messages
+    ) {
+      return false
+    }
+    const admission = Promise.withResolvers<boolean>()
+    const turn = sendTurn(
+      sessionId,
+      store,
+      workspace,
+      model,
+      text,
+      config,
+      repos,
+      tabExecutionHostId,
+      { images, accepted: () => admission.resolve(true) }
+    )
+    const release = onNativeChatViewTabRelease(tab, () => store.getState().running?.abort())
+    void turn.then(() => admission.resolve(false), admission.reject).finally(release)
+    const accepted = await admission.promise
+    if (accepted) {
+      request?.onSettled?.('recorded')
+    } else if (store.getState().error) {
+      throw new Error(store.getState().error)
+    }
+    return accepted
+  }
   const transport: NativeChatStructuredComposerTransport = {
     ...options,
     contextUsage,
@@ -211,55 +264,7 @@ export function HarnessChat(props: NativeChatStructuredViewProps): React.JSX.Ele
     dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
     onError: (message) => store.setState({ error: message ?? '' }),
     onSubmitted: revealLatest,
-    async send(text, attachments, request) {
-      if (
-        !workspace ||
-        !root ||
-        !tab ||
-        !model ||
-        !config ||
-        (!text.trim() && !attachments.length) ||
-        hydrationFailed ||
-        store.getState().running ||
-        store.getState().rewinding ||
-        store.getState().hydrating
-      ) {
-        return false
-      }
-      const before = store.getState()
-      const images = attachments.length
-        ? await readHarnessImages(attachments, sessionId, target)
-        : undefined
-      if (
-        !composerRef.current ||
-        store.getState().running ||
-        store.getState().rewinding ||
-        before.messages !== store.getState().messages
-      ) {
-        return false
-      }
-      const admission = Promise.withResolvers<boolean>()
-      const turn = sendTurn(
-        sessionId,
-        store,
-        workspace,
-        model,
-        text,
-        config,
-        repos,
-        tabExecutionHostId,
-        { images, accepted: () => admission.resolve(true) }
-      )
-      const release = onNativeChatViewTabRelease(tab, () => store.getState().running?.abort())
-      void turn.then(() => admission.resolve(false), admission.reject).finally(release)
-      const accepted = await admission.promise
-      if (accepted) {
-        request?.onSettled?.('recorded')
-      } else if (store.getState().error) {
-        throw new Error(store.getState().error)
-      }
-      return accepted
-    }
+    send
   }
   const openContext = useMemo(
     () =>

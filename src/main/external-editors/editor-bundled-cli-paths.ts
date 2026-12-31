@@ -74,11 +74,13 @@ export function findBundledEditorCli(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string | null {
-  return (
-    [
-      ...listVsCodeCliInstallPaths(command, platform),
-      ...listZedCliInstallPaths(command, platform),
-      ...listCursorCliInstallPaths(command, platform)
-    ].find((path) => fileExists(path)) ?? null
-  )
+  return bundledEditorCliPaths(command, platform).find(fileExists) ?? null
+}
+
+export function bundledEditorCliPaths(command: string, platform: NodeJS.Platform): string[] {
+  return [
+    ...listVsCodeCliInstallPaths(command, platform),
+    ...listZedCliInstallPaths(command, platform),
+    ...listCursorCliInstallPaths(command, platform)
+  ]
 }

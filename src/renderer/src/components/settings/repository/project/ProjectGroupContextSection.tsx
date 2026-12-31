@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useId, useState } from 'react'
 import { Folder, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -28,20 +29,25 @@ export function ProjectGroupContextSection({ group }: { group: ProjectGroup }): 
   async function save() {
     setSaving(true)
     setFailed(false)
-    try {
-      const saved = await appStoreActions.updateProjectGroup(group.id, draft, {
-        hostId: getRepoExecutionHostId(group)
-      })
-      if (saved) {
-        setDraft({})
-      } else {
-        setFailed(true)
+    await runWithFinally(
+      async () => {
+        try {
+          const saved = await appStoreActions.updateProjectGroup(group.id, draft, {
+            hostId: getRepoExecutionHostId(group)
+          })
+          if (saved) {
+            setDraft({})
+          } else {
+            setFailed(true)
+          }
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setSaving(false)
       }
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    )
   }
   return (
     <>

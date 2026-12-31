@@ -27,7 +27,11 @@ import {
   normalizeHarnessSessionTitle,
   type HarnessSessionSummary
 } from '../../../../../../shared/harness-history'
-import { syncOpenHarnessTabTitles } from '@/components/native-chat/harness/harness-session-persistence'
+import { appStoreActions } from '@/store/actions'
+import {
+  openHarnessTabs,
+  syncOpenHarnessTabTitles
+} from '@/components/native-chat/harness/harness-session-persistence'
 import { SessionTime } from '../session-list/ai-vault-session-time'
 
 function matchesScope(
@@ -77,13 +81,8 @@ function resolveTargetWorkspace(session: HarnessSessionSummary) {
 }
 
 function closeOpenHarnessTabs(sessionId: string): void {
-  const state = useAppStore.getState()
-  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
-    for (const tab of tabs) {
-      if (tab.agentSessionAgent === 'harness' && tab.entityId === sessionId) {
-        state.closeUnifiedTab(tab.id)
-      }
-    }
+  for (const tab of openHarnessTabs(sessionId)) {
+    appStoreActions.closeUnifiedTab(tab.id)
   }
 }
 
@@ -204,7 +203,8 @@ export function FinchSessionHistorySection({
         session.historyRevision
       )
       if (!updated) {
-        throw new Error('Session changed')
+        toast.error(t('myHarness.renameFailed', "Couldn't rename the session"))
+        return
       }
       syncOpenHarnessTabTitles(session.sessionId, next)
       window.dispatchEvent(new Event(HARNESS_SESSIONS_CHANGED_EVENT))

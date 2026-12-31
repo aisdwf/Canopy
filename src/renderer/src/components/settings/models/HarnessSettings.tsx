@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { AGENT_NAME } from '../../../../../shared/app-lifecycle/identity/app-identity'
 import { createGatewayModel, syncGatewayModels, magpieUrl } from './gateway-models'
 import { useState } from 'react'
@@ -65,19 +66,24 @@ export function HarnessSettings(): React.JSX.Element {
     }
     setSaving(true)
     setError('')
-    try {
-      const result = await window.api.harness.save(next)
-      setSaved(result)
-      setDraft(undefined)
-      setAdding(false)
-      const index = next.models.findIndex((item) => item.id === selectId)
-      setSelected(result.models[index]?.id ?? '')
-      toast.success(t('myHarness.saved', '{{agent}} settings saved', { agent: AGENT_NAME }))
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setSaving(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const result = await window.api.harness.save(next)
+          setSaved(result)
+          setDraft(undefined)
+          setAdding(false)
+          const index = next.models.findIndex((item) => item.id === selectId)
+          setSelected(result.models[index]?.id ?? '')
+          toast.success(t('myHarness.saved', '{{agent}} settings saved', { agent: AGENT_NAME }))
+        } catch (reason) {
+          setError(errorMessage(reason))
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
   function add(
     gateway: HarnessGateway,
@@ -115,42 +121,50 @@ export function HarnessSettings(): React.JSX.Element {
     const gateway = { baseUrl, keySourceId: source?.hasKey ? source.id : undefined }
     setError('')
     setFetching(true)
-    try {
-      const catalog = await window.api.harness.listModels({ ...gateway, revision: saved.revision })
-      if ('error' in catalog) {
-        setError(catalogError(catalog, t))
-        return
-      }
-      if (!catalog.models.length) {
-        setError(
-          t(
-            'myHarness.empty',
-            'The gateway returned no models. Check permissions or enter a model ID manually.'
+    await runWithFinally(
+      async () => {
+        try {
+          const catalog = await window.api.harness.listModels({
+            ...gateway,
+            revision: saved.revision
+          })
+          if ('error' in catalog) {
+            setError(catalogError(catalog, t))
+            return
+          }
+          if (!catalog.models.length) {
+            setError(
+              t(
+                'myHarness.empty',
+                'The gateway returned no models. Check permissions or enter a model ID manually.'
+              )
+            )
+            return
+          }
+          if (!local && model && !catalog.models.includes(model.model)) {
+            setError(
+              t(
+                'myHarness.missingModel',
+                'The gateway no longer lists this model. Add a model to choose a replacement.'
+              )
+            )
+            return
+          }
+          const models = syncGatewayModels(
+            saved.models,
+            gateway,
+            catalog,
+            local ? undefined : model?.id
           )
-        )
-        return
+          await save({ ...saved, models }, selected || models[0].id)
+        } catch (reason) {
+          setError(errorMessage(reason))
+        }
+      },
+      () => {
+        setFetching(false)
       }
-      if (!local && model && !catalog.models.includes(model.model)) {
-        setError(
-          t(
-            'myHarness.missingModel',
-            'The gateway no longer lists this model. Add a model to choose a replacement.'
-          )
-        )
-        return
-      }
-      const models = syncGatewayModels(
-        saved.models,
-        gateway,
-        catalog,
-        local ? undefined : model?.id
-      )
-      await save({ ...saved, models }, selected || models[0].id)
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setFetching(false)
-    }
+    )
   }
   function cancel(): void {
     setDraft(undefined)

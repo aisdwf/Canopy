@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -163,14 +164,19 @@ export function BoardPreferences({
   async function load() {
     setBusy(true)
     setFailed(false)
-    try {
-      const available = await window.api.giteaBoard.repos(scope)
-      setChoices([...new Set([...choices, ...available])].sort())
-    } catch {
-      setFailed(true)
-    } finally {
-      setBusy(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const available = await window.api.giteaBoard.repos(scope)
+          setChoices([...new Set([...choices, ...available])].sort())
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setBusy(false)
+      }
+    )
   }
   const search = t('myHarness.board.findRepo', 'Find repository')
   return (

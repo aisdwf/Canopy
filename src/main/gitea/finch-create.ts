@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { errorMessage } from '../../shared/errors/error-message'
 import { toolSchemas } from '../../shared/harness-tools'
@@ -28,18 +29,22 @@ async function post(auth: BoardCredentials, path: string, body: unknown) {
   return readFetchResponseJsonWithinLimit(response, 2_097_152)
 }
 
-const branch = z.object({
-  ref: z.string().min(1),
-  repo: z.object({ full_name: z.string().min(1) }).nullable()
-})
-const pull = z.object({
-  number: z.number().int().positive(),
-  state: z.enum(['open', 'closed', 'merged']),
-  merged: z.boolean().optional(),
-  merged_at: z.string().nullish(),
-  head: branch,
-  base: branch
-})
+const branch = lazyZodSchema(() =>
+  z.object({
+    ref: z.string().min(1),
+    repo: z.object({ full_name: z.string().min(1) }).nullable()
+  })
+)
+const pull = lazyZodSchema(() =>
+  z.object({
+    number: z.number().int().positive(),
+    state: z.enum(['open', 'closed', 'merged']),
+    merged: z.boolean().optional(),
+    merged_at: z.string().nullish(),
+    head: branch,
+    base: branch
+  })
+)
 const pullQueues = new Map<string, Promise<void>>()
 export type ApprovedAccount = () => Promise<BoardCredentials>
 

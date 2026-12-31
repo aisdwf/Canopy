@@ -1,3 +1,4 @@
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -92,13 +93,18 @@ export function GatewayImport({
   async function discover(): Promise<void> {
     change(gateway)
     setLoading(true)
-    try {
-      setCatalog(await window.api.harness.listModels({ ...gateway, revision: config.revision }))
-    } catch {
-      setCatalog({ error: 'network' })
-    } finally {
-      setLoading(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          setCatalog(await window.api.harness.listModels({ ...gateway, revision: config.revision }))
+        } catch {
+          setCatalog({ error: 'network' })
+        }
+      },
+      () => {
+        setLoading(false)
+      }
+    )
   }
   return (
     <SettingsGroup

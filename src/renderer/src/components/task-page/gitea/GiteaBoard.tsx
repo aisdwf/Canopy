@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useNow } from '@/lib/window-activity/use-now'
+import { useMemo, useState } from 'react'
 import {
   CircleCheck,
   CircleDot,
@@ -168,11 +169,7 @@ export function GiteaBoard({
   const [priority, setPriority] = useState('all')
   const [risk, setRisk] = useState('all')
   const [showHidden, setShowHidden] = useState(false)
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000)
-    return () => clearInterval(timer)
-  }, [])
+  const now = useNow(60_000)
   const { issues, login } = snapshot
   const { cache, retry } = useTimelines(
     snapshot,

@@ -16,7 +16,7 @@ import {
 } from '../../shared/clipboard/clipboard-image'
 import { readLocalFileBounded } from '../filesystem/local-file-io/local-regular-file-read'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
-import { bundledRipgrepCommand } from '../ripgrep/bundled-ripgrep-path'
+import { localRipgrepCommand } from '../ripgrep/bundled-ripgrep-path'
 import { commandEnvironment } from './finch-process'
 
 const textLimit = 4 * 1024 * 1024
@@ -87,7 +87,7 @@ async function search(
     )
   }
   const result = await runProcess({
-    program: bundledRipgrepCommand(),
+    program: await localRipgrepCommand(),
     args: [...args, '.'],
     cwd: root,
     env: commandEnvironment(),

@@ -69,11 +69,10 @@ function isWindowsExecutablePath(command: string): boolean {
   return win32.isAbsolute(command) && /\.(?:cmd|exe|bat|com)$/i.test(command)
 }
 
-function isDirectExecutablePath(
+export function directExecutablePath(
   command: string,
-  platform: NodeJS.Platform,
-  fileExists: (path: string) => boolean
-): boolean {
+  platform: NodeJS.Platform
+): boolean | 'probe' {
   const unquoted = stripMatchingQuotes(command)
   if (!/[\\/]/.test(unquoted)) {
     return false
@@ -87,7 +86,7 @@ function isDirectExecutablePath(
     return true
   }
   // An unquoted POSIX path with spaces is ambiguous; only treat existing files as executables.
-  return platform === 'win32' ? isWindowsExecutablePath(unquoted) : fileExists(unquoted)
+  return platform === 'win32' ? isWindowsExecutablePath(unquoted) : 'probe'
 }
 
 function shouldShowWindowsConsole(
@@ -123,7 +122,7 @@ function buildWslRemoteTargetArgs(
   return wslPath ? ['--remote', `wsl+${wslPath.distro}`, wslPath.linuxPath] : [pathValue]
 }
 
-function isCompoundShellCommand(command: string): boolean {
+export function isCompoundShellCommand(command: string): boolean {
   return /\s/.test(command)
 }
 
@@ -165,7 +164,7 @@ function resolveSimpleEditorCommand(
   )
 }
 
-function buildExecutableLaunchSpec(
+export function buildExecutableLaunchSpec(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform
@@ -182,7 +181,7 @@ function buildExecutableLaunchSpec(
   return spec
 }
 
-function buildShellLaunchSpec(
+export function buildShellLaunchSpec(
   command: string,
   pathValue: string,
   platform: NodeJS.Platform
@@ -216,7 +215,8 @@ export function resolveExternalEditorLaunchSpec(
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
 
-  if (isDirectExecutablePath(trimmed, platform, fileExists)) {
+  const direct = directExecutablePath(trimmed, platform)
+  if (direct === 'probe' ? fileExists(trimmed) : direct) {
     // Upgrade explicit JetBrains paths to a colocated GUI executable, just like PATH-resolved names.
     return buildExecutableLaunchSpec(
       preferJetBrainsGuiExecutable(stripMatchingQuotes(trimmed), platform, fileExists),
@@ -244,7 +244,8 @@ export function resolveExternalEditorExecutable(
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
-  if (isDirectExecutablePath(trimmed, platform, fileExists)) {
+  const direct = directExecutablePath(trimmed, platform)
+  if (direct === 'probe' ? fileExists(trimmed) : direct) {
     return stripMatchingQuotes(trimmed)
   }
   return isCompoundShellCommand(trimmed)

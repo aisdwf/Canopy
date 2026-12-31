@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { normalizeGitHubLabelList } from '../../shared/github/work-items/label-colors'
 import type {
   GiteaIssue,
@@ -9,43 +10,49 @@ import { normalizeGiteaApiBaseUrlSetting } from '../../shared/source-control/git
 import { requestJsonAtBase, requestJsonPageAtBase } from './api-request'
 import { normalizeGiteaApiBaseUrl } from './auth-config'
 
-const user = z.object({ login: z.string() })
-const repository = z.object({
-  full_name: z.string().optional(),
-  owner: z.union([user, z.string()]).nullish(),
-  name: z.string().optional()
-})
-const issue = z.object({
-  repository,
-  number: z.number().int().positive(),
-  title: z.string(),
-  body: z.string().nullish(),
-  state: z.enum(['open', 'closed']),
-  user: user.nullish(),
-  assignees: user.array().nullish(),
-  assignee: user.nullish(),
-  labels: z
-    .union([
-      z.string(),
-      z.object({ name: z.string(), color: z.string().optional().catch(undefined) })
-    ])
-    .array()
-    .nullish(),
-  comments: z.number().nullish(),
-  created_at: z.string(),
-  updated_at: z.string(),
-  closed_at: z.string().nullish(),
-  due_date: z.string().nullish(),
-  pull_request: z.unknown().optional()
-})
-const event = z.object({
-  type: z.string().nullish(),
-  user: user.nullish(),
-  created_at: z.string(),
-  body: z.string().nullish(),
-  label: z.object({ name: z.string() }).nullish(),
-  assignee: user.nullish()
-})
+const user = lazyZodSchema(() => z.object({ login: z.string() }))
+const repository = lazyZodSchema(() =>
+  z.object({
+    full_name: z.string().optional(),
+    owner: z.union([user, z.string()]).nullish(),
+    name: z.string().optional()
+  })
+)
+const issue = lazyZodSchema(() =>
+  z.object({
+    repository,
+    number: z.number().int().positive(),
+    title: z.string(),
+    body: z.string().nullish(),
+    state: z.enum(['open', 'closed']),
+    user: user.nullish(),
+    assignees: user.array().nullish(),
+    assignee: user.nullish(),
+    labels: z
+      .union([
+        z.string(),
+        z.object({ name: z.string(), color: z.string().optional().catch(undefined) })
+      ])
+      .array()
+      .nullish(),
+    comments: z.number().nullish(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    closed_at: z.string().nullish(),
+    due_date: z.string().nullish(),
+    pull_request: z.unknown().optional()
+  })
+)
+const event = lazyZodSchema(() =>
+  z.object({
+    type: z.string().nullish(),
+    user: user.nullish(),
+    created_at: z.string(),
+    body: z.string().nullish(),
+    label: z.object({ name: z.string() }).nullish(),
+    assignee: user.nullish()
+  })
+)
 
 function repoName(repo: z.infer<typeof repository>): string {
   const owner = typeof repo.owner === 'string' ? repo.owner : repo.owner?.login

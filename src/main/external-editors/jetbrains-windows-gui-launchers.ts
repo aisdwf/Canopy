@@ -34,6 +34,11 @@ export function resolveColocatedJetBrainsGuiExecutable(
   resolvedCommand: string,
   fileExists: (path: string) => boolean
 ): string | null {
+  const candidate = colocatedJetBrainsGuiPath(resolvedCommand)
+  return candidate && fileExists(candidate) ? candidate : null
+}
+
+export function colocatedJetBrainsGuiPath(resolvedCommand: string): string | null {
   const unquoted = stripMatchingQuotes(resolvedCommand)
   const baseName = getLauncherBaseName(unquoted)
   const isBatch = /\.(?:cmd|bat)$/i.test(unquoted)
@@ -47,16 +52,14 @@ export function resolveColocatedJetBrainsGuiExecutable(
     if (!guiName) {
       return null
     }
-    const candidate = win32.join(win32.dirname(unquoted), `${guiName}.exe`)
-    return fileExists(candidate) ? candidate : null
+    return win32.join(win32.dirname(unquoted), `${guiName}.exe`)
   }
 
   const guiName = getGuiExecutableName(baseName)
   if (!guiName) {
     return null
   }
-  const candidate = win32.join(win32.dirname(unquoted), `${guiName}.exe`)
-  return fileExists(candidate) ? candidate : null
+  return win32.join(win32.dirname(unquoted), `${guiName}.exe`)
 }
 
 // Detach JetBrains shims with persistent console helpers; other GUI shims must retain quoted argv.

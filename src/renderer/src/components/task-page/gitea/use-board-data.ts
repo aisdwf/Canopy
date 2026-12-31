@@ -121,10 +121,12 @@ export function useTimelines(snapshot: GiteaSnapshot, repos: string[], selected?
           return
         }
         results.set(item.id, { updated: item.updated, data })
-        flush ??= setTimeout(() => {
-          setCache(new Map(results))
-          flush = undefined
-        }, 100)
+        if (flush === undefined) {
+          flush = setTimeout(() => {
+            setCache(new Map(results))
+            flush = undefined
+          }, 100)
+        }
       }
     }
     for (let i = 0; i < Math.min(4, pending.size); i++) {

@@ -21,10 +21,9 @@ import {
 } from '../../shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../git/repositories/repository-name'
-import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
-import { registerMemberRepo } from './folder-member-repos'
+import { isMemberRepoRoot, registerMemberRepo } from './folder-member-repos'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
 async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity | undefined> {
@@ -92,8 +91,7 @@ export async function importNestedAsMultiRepoProject(args: {
   for (const repoPath of selectedPaths) {
     try {
       await awaitWindowsHostGitEnvironmentReady({ cwd: repoPath })
-      const git = await inspectGitRepoForRegistrationAsync(repoPath)
-      if (!git.isRepo || git.ownershipError) {
+      if (!(await isMemberRepoRoot(repoPath))) {
         results.push({
           path: repoPath,
           status: 'failed',
@@ -102,7 +100,7 @@ export async function importNestedAsMultiRepoProject(args: {
         })
         continue
       }
-      const resolvedPath = await importTargetResolver.resolveLocal(git.rootPath)
+      const resolvedPath = await importTargetResolver.resolveLocal(repoPath)
       const normalizedPath = normalizeRuntimePathForComparison(resolvedPath)
       if (seenNormalized.has(normalizedPath)) {
         continue
