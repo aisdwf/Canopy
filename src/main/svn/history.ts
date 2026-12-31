@@ -1,11 +1,13 @@
 import { parser } from 'sax'
-import type { SvnProject, SvnChange, SvnRevision } from '../../shared/source-control/svn-board'
+import type { SvnConnection, SvnChange, SvnRevision } from '../../shared/source-control/svn-board'
 import { randomUUID } from 'node:crypto'
 import { svnRunner } from './command'
 import type { ResolvedSvn } from '../../shared/svn/bundled-svn'
 
-export type Connection = SvnProject & { password: string }
-export type Watch = Connection & { prefix: string }
+export type Connection = SvnConnection & { password: string }
+export type Watch = Connection & { prefix: string; name: string }
+export type Directory = Pick<Watch, 'id' | 'name' | 'prefix' | 'url'>
+export type RepositoryLocation = { root: string; uuid: string; prefix: string; name: string }
 
 export function projectUrl(input: string) {
   const url = URL.parse(input)
@@ -31,14 +33,19 @@ async function remote(project: Connection, args: string[], target: string, clien
   if (project.password) {
     auth.push('--password-from-stdin')
   }
-  const { text } = await run(
-    [...args, ...auth, '--', target],
-    project.password ? `${project.password}\n` : undefined
-  )
+  // End stdin at EOF. Windows SVN treats a lone LF as part of the password.
+  const { text } = await run([...args, ...auth, '--', target], project.password || undefined)
   return text
 }
 
-export async function discoverDirectory(project: Connection, client: ResolvedSvn) {
+function directoryName(root: string, prefix: string) {
+  return prefix.split('/').pop() || decodeURIComponent(root.split('/').pop() || new URL(root).host)
+}
+
+export async function discoverDirectory(
+  project: Connection,
+  client: ResolvedSvn
+): Promise<RepositoryLocation> {
   const xml = await remote(project, ['info', '--xml'], `${project.url}@`, client)
   const reader = parser(true)
   let relative = ''
@@ -70,16 +77,28 @@ export async function discoverDirectory(project: Connection, client: ResolvedSvn
     throw new Error('无法识别 SVN 项目路径。')
   }
   const prefix = decodeURIComponent(relative.slice(1)).replace(/\/$/, '')
-  const name =
-    prefix.split('/').pop() || decodeURIComponent(root.split('/').pop() || new URL(root).host)
-  return {
-    root: projectUrl(root),
-    uuid,
-    watch: { ...project, prefix, name, connectionUrl: project.url }
-  }
+  const name = directoryName(root, prefix)
+  return { root: projectUrl(root), uuid, prefix, name }
 }
 
-export async function listDirectories(parent: Watch, client: ResolvedSvn): Promise<Watch[]> {
+export function directoryTrail(url: string, location: RepositoryLocation): Directory[] {
+  const { root, name, prefix } = location
+  const trail = [{ id: randomUUID(), url, name, prefix }]
+  if (!url.startsWith(`${root}/`)) {
+    return trail
+  }
+  let parentUrl = url
+  let parentPrefix = prefix
+  while (parentUrl !== root && parentPrefix.startsWith('/')) {
+    parentUrl = parentUrl.slice(0, parentUrl.lastIndexOf('/'))
+    parentPrefix = parentPrefix.slice(0, parentPrefix.lastIndexOf('/'))
+    const parentName = directoryName(root, parentPrefix)
+    trail.unshift({ id: randomUUID(), url: parentUrl, prefix: parentPrefix, name: parentName })
+  }
+  return trail
+}
+
+export async function listDirectories(parent: Watch, client: ResolvedSvn): Promise<Directory[]> {
   const xml = await remote(
     parent,
     ['list', '--xml', '--depth', 'immediates'],
@@ -87,7 +106,7 @@ export async function listDirectories(parent: Watch, client: ResolvedSvn): Promi
     client
   )
   const reader = parser(true)
-  const result: Watch[] = []
+  const result: Directory[] = []
   let directory = false
   let value = ''
   reader.onopentag = ({ name, attributes }) => {
@@ -105,7 +124,6 @@ export async function listDirectories(parent: Watch, client: ResolvedSvn): Promi
     }
     if (directory && name === 'name' && validSegment(value)) {
       result.push({
-        ...parent,
         id: randomUUID(),
         name: value,
         prefix: `${parent.prefix}/${value}`,

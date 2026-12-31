@@ -88,11 +88,13 @@ export function registerLazySetupIpcHandlers(
     [
       'svnBoard:list',
       'svnBoard:connect',
+      'svnBoard:open',
       'svnBoard:directories',
       'svnBoard:disconnect',
       'svnBoard:watch',
       'svnBoard:changes',
       'svnBoard:remove',
+      'svnBoard:removeConnection',
       'svnBoard:log',
       'svnBoard:diff'
     ],

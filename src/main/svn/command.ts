@@ -141,11 +141,22 @@ export async function svnRunner(resolved: ResolvedSvn, directory?: string, signa
         if (/E230001|E230002|certificate verification failed/i.test(detail)) {
           throw new Error(`SVN 证书验证失败，请检查服务器证书和受信任的 CA。 ${detail}`)
         }
-        if (/E170001|E215004|E215003/.test(detail)) {
-          throw new Error(`SVN 认证失败，请检查用户名和密码。 ${detail}`)
-        }
         if (/E175013|E220004|E220001|E170013.*forbidden/i.test(detail)) {
           throw new Error(`当前账号无法访问该路径，请尝试有权限的子目录地址。 ${detail}`)
+        }
+        if (/E215003/.test(detail)) {
+          throw new Error(`SVN 客户端未能保存认证信息。 ${detail}`)
+        }
+        if (/E215004/.test(detail)) {
+          throw new Error(`SVN 认证失败，请检查用户名、密码和服务器要求的登录方式。 ${detail}`)
+        }
+        if (/E170001/.test(detail)) {
+          throw new Error(`SVN 拒绝访问，请核对登录账号和目录权限。 ${detail}`)
+        }
+        if (/E175003|does not support the HTTP\/DAV protocol/i.test(detail)) {
+          throw new Error(
+            `该地址未提供 SVN 服务，请填写完整仓库地址。多个仓库可分别添加连接。 ${detail}`
+          )
         }
       }
       throw new Error(detail || 'SVN 操作超时、输出过大或执行失败。请刷新状态后再试。')

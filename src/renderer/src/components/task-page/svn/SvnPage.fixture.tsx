@@ -6,18 +6,27 @@ function setup() {
     ...window.api.svnBoard,
     list: async () => ({
       client: { source: 'bundled', version: '1.14.5' },
+      connections: [
+        { id: 'product', url: 'https://svn.example.test/product', username: 'reader' },
+        { id: 'docs', url: 'https://svn.example.test/docs/trunk', username: '' }
+      ],
       projects: ['客户端', '服务端', '编辑器'].map((name, index) => ({
         id: String(index),
         url: `https://svn.example.test/product/${index}/trunk`,
         name,
-        connectionUrl: 'https://svn.example.test/product',
+        connectionId: 'product',
         username: 'reader'
       }))
     }),
-    connect: async ({ url }) => ({
-      root: url,
+    connect: async () => 'product',
+    open: async (id) => ({
+      root: `https://svn.example.test/${id}`,
       uuid: 'fixture',
-      directory: { id: 'root', name: 'product', path: '/' }
+      parents: id === 'docs' ? [{ id: 'root', name: 'docs', path: '/' }] : [],
+      directory:
+        id === 'docs'
+          ? { id: 'trunk', name: 'trunk', path: '/trunk' }
+          : { id: 'root', name: 'product', path: '/' }
     }),
     directories: async (id) =>
       (id === 'root' ? ['trunk', 'branches', 'tags'] : ['Client', 'Server', 'Tools']).map(
@@ -61,8 +70,12 @@ export const narrow = defineFixture({ ...history, width: 430 })
 export const settings = defineFixture({
   ...history,
   width: 640,
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-label="管理目录"]')?.click()
+  interact: async (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[title="https://svn.example.test/docs/trunk"]')
+      ?.click()
+    await new Promise(requestAnimationFrame)
+    frame.querySelector<HTMLButtonElement>('button[aria-label="连接设置"]')?.click()
   }
 })
 
@@ -73,8 +86,7 @@ export const browse = defineFixture({
       frame.querySelector<HTMLButtonElement>(selector)?.click()
       await new Promise(requestAnimationFrame)
     }
-    await click('button[aria-label="管理目录"]')
-    await click('button[type="submit"]')
+    await click('button[title="https://svn.example.test/product"]')
     await click('button[title="/trunk"]')
     await click('button[aria-label="/trunk/Client"]')
     await click('button[aria-label="/trunk/Server"]')
@@ -88,6 +100,7 @@ export const connect = defineFixture({
     setup()
     window.api.svnBoard.list = async () => ({
       client: { source: 'bundled', version: '1.14.5' },
+      connections: [],
       projects: []
     })
   },

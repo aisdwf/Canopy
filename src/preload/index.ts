@@ -153,10 +153,12 @@ const api = {
   svnBoard: {
     list: () => ipcRenderer.invoke('svnBoard:list'),
     connect: (input) => ipcRenderer.invoke('svnBoard:connect', input),
+    open: (id) => ipcRenderer.invoke('svnBoard:open', id),
     directories: (id) => ipcRenderer.invoke('svnBoard:directories', id),
     disconnect: (id) => ipcRenderer.invoke('svnBoard:disconnect', id),
     watch: (ids) => ipcRenderer.invoke('svnBoard:watch', ids),
     remove: (id) => ipcRenderer.invoke('svnBoard:remove', id),
+    removeConnection: (id) => ipcRenderer.invoke('svnBoard:removeConnection', id),
     log: (id, before, latestOnly) => ipcRenderer.invoke('svnBoard:log', id, before, latestOnly),
     changes: (id, revision) => ipcRenderer.invoke('svnBoard:changes', id, revision),
     diff: (id, revision, file) => ipcRenderer.invoke('svnBoard:diff', id, revision, file)
