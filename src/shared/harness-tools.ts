@@ -15,7 +15,8 @@ const repository = () =>
   z
     .string()
     .trim()
-    .regex(/^[\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+$/u)
+    // Validate locally: some gateways reject Unicode property escapes in tool schemas.
+    .refine((value) => /^[\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+$/u.test(value), 'Expected owner/repo')
     .describe('owner/repo')
 const query = () => z.string().min(1).max(2048)
 export const toolSchemas = {

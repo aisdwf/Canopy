@@ -1,6 +1,8 @@
 import { providerScope, type StoredReply } from './reasoning'
 import { responseInput } from './responses'
 import { z } from 'zod'
+import { readFetchResponseTextWithinLimit } from '../../shared/network/fetch-response-body'
+import { redactString } from '../../shared/observability/redactor'
 import { unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   availableHarnessTools,
@@ -24,6 +26,29 @@ import {
 } from './system-prompt'
 
 export { parseCompletion }
+
+function gatewayError(status: number, body: string, apiKey?: string) {
+  const summary = `HTTP ${status} from model gateway`
+  let detail: string
+  try {
+    const parsed = JSON.parse(body)
+    const error = parsed?.error ?? parsed
+    detail = [
+      error?.code ?? error?.type,
+      error?.param,
+      typeof error === 'string' ? error : error?.message
+    ]
+      .filter((value) => typeof value === 'string' || typeof value === 'number')
+      .join(' · ')
+  } catch {
+    return new Error(summary)
+  }
+  const safe = redactString(apiKey ? detail.replaceAll(apiKey, '[redacted]') : detail)
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .trim()
+    .slice(0, 512)
+  return new Error(safe ? `${summary} · ${safe}` : summary)
+}
 
 function definition(name: SessionTool, project: boolean) {
   const schema = unwrapLazyZodSchema(toolSchemas[name])
@@ -127,40 +152,42 @@ export async function complete(
       body: JSON.stringify(body(includeUsage, withImage))
     })
   const startedAt = performance.now()
-  async function attempt(withImage: boolean) {
-    let response = await send(true, withImage)
+  async function attempt(withImage: boolean, includeUsage = true): Promise<Response> {
+    const response = await send(includeUsage, withImage)
+    if (response.ok) {
+      return response
+    }
+    const detail = await readFetchResponseTextWithinLimit(response, 64 * 1024).catch(() => '')
+    signal.throwIfAborted()
     if (
       !responses &&
+      includeUsage &&
       (response.status === 400 || response.status === 422) &&
-      /stream_options|include_usage/i.test(await response.clone().text())
+      /stream_options|include_usage/i.test(detail)
     ) {
-      await response.body?.cancel().catch(() => undefined)
-      response = await send(false, withImage)
+      return attempt(withImage, false)
     }
-    return response
+    throw gatewayError(response.status, detail, model.apiKey)
   }
   const entries = requestEntries(system, messages, tools)
   if (image) {
     let started = false
     try {
       const response = await attempt(true)
-      if (response.ok) {
-        return await parseCompletion(
-          response,
-          (part, phase) => {
-            if (part || phase) {
-              started = true
-            }
-            onText(part, phase)
-          },
-          entries,
-          startedAt,
-          scope,
-          responses,
-          onReasoning
-        )
-      }
-      await response.body?.cancel().catch(() => undefined)
+      return await parseCompletion(
+        response,
+        (part, phase) => {
+          if (part || phase) {
+            started = true
+          }
+          onText(part, phase)
+        },
+        entries,
+        startedAt,
+        scope,
+        responses,
+        onReasoning
+      )
     } catch (error) {
       if (started || signal.aborted) {
         throw error
@@ -168,9 +195,5 @@ export async function complete(
     }
   }
   const response = await attempt(false)
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new Error(`HTTP ${response.status} from model gateway`)
-  }
   return parseCompletion(response, onText, entries, startedAt, scope, responses, onReasoning)
 }
